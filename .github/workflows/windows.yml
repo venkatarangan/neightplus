@@ -34,23 +34,18 @@ jobs:
           $destination = Join-Path $env:RUNNER_TEMP 'NeightPlusSmoke'
           $result = Start-Process $installer.FullName -ArgumentList "/S /D=$destination" -Wait -PassThru
           if ($result.ExitCode -ne 0) { throw "Setup exited with $($result.ExitCode)" }
-          $fixture = (Resolve-Path 'fixtures/bilingual.md').Path
-          $before = (Get-FileHash $fixture).Hash
-          $app = Start-Process (Join-Path $destination 'neightplus.exe') -ArgumentList ('--new-window "' + $fixture + '"') -PassThru
-          try {
-            if (!$app.WaitForInputIdle(15000)) { throw 'The desktop app did not reach its message loop' }
-            Start-Sleep -Seconds 3
-            if ($app.HasExited) { throw "The desktop app exited with $($app.ExitCode)" }
-            if ((Get-FileHash $fixture).Hash -ne $before) { throw 'Opening the Markdown fixture changed it' }
-            $os = Get-CimInstance Win32_OperatingSystem
-            Write-Output "$($os.Caption) $($os.Version)"
-            Get-Item "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe" -ErrorAction SilentlyContinue |
-              ForEach-Object { Write-Output "WebView2 $($_.VersionInfo.ProductVersion)" }
-          } finally {
-            if (!$app.HasExited -and (!$app.CloseMainWindow() -or !$app.WaitForExit(5000))) { $app.Kill() }
-          }
+          ./.github/scripts/smoke-windows.ps1 -Executable (Join-Path $destination 'neightplus.exe')
+      - name: Test and stage the standalone executable
+        shell: pwsh
+        run: |
+          $stage = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'neightplus-windows-builds')
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $standalone = Join-Path $stage.FullName "NeightPlus_${version}_x64.exe"
+          Copy-Item 'src-tauri/target/x86_64-pc-windows-msvc/release/neightplus.exe' $standalone
+          ./.github/scripts/smoke-windows.ps1 -Executable $standalone
+          Copy-Item "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/NeightPlus_${version}_x64-setup.exe" $stage.FullName
       - uses: actions/upload-artifact@v6
         with:
-          name: neightplus-windows-x64-test-installer
-          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
+          name: neightplus-windows-x64-test-builds
+          path: ${{ runner.temp }}/neightplus-windows-builds/*.exe
           if-no-files-found: error

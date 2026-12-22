@@ -1,4 +1,4 @@
-name: Attach Windows test installer
+name: Attach Windows test builds
 
 on:
   workflow_dispatch:
@@ -18,27 +18,65 @@ permissions:
 
 jobs:
   attach:
-    runs-on: ubuntu-latest
+    runs-on: windows-2025
     env:
       GH_TOKEN: ${{ github.token }}
       BUILD_RUN: ${{ inputs.build_run }}
       RELEASE_TAG: ${{ inputs.tag }}
     steps:
-      - name: Check that the installer matches the prerelease
-        shell: bash
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check that the Windows build matches the prerelease
+        shell: pwsh
         run: |
-          [[ "$BUILD_RUN" =~ ^[0-9]+$ && "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          release_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha)"
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" | jq -e '.prerelease == true' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" |
-            jq -e --arg sha "$release_sha" '.path == ".github/workflows/windows.yml"
-              and .head_branch == "main" and .event == "push"
-              and .conclusion == "success" and .head_sha == $sha' >/dev/null
-      - name: Upload the Windows installer to the prerelease
-        shell: bash
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:BUILD_RUN -notmatch '^\d+$' -or $env:RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+$') { throw 'Invalid run or tag' }
+          $repo = $env:GITHUB_REPOSITORY
+          $tag = $env:RELEASE_TAG
+          $sha = gh api "repos/$repo/git/ref/tags/$tag" --jq .object.sha
+          $release = gh api "repos/$repo/releases/tags/$tag" | ConvertFrom-Json
+          $run = gh api "repos/$repo/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
+          if (!$release.prerelease -or $run.path -ne '.github/workflows/windows.yml' -or
+              $run.head_branch -ne 'main' -or $run.event -ne 'push' -or
+              $run.conclusion -ne 'success' -or $run.head_sha -ne $sha) {
+            throw 'The release needs a successful main-branch Windows build of its exact source commit'
+          }
+      - name: Verify and attach both Windows executables
+        shell: pwsh
         run: |
-          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name neightplus-windows-x64-test-installer --dir artifacts
-          asset="artifacts/NeightPlus_${RELEASE_TAG#v}_x64-setup.exe"
-          test -f "$asset"
-          sha256sum "$asset" >> "$GITHUB_STEP_SUMMARY"
-          gh release upload "$RELEASE_TAG" "$asset" --repo "$GITHUB_REPOSITORY"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $repo = $env:GITHUB_REPOSITORY
+          $tag = $env:RELEASE_TAG
+          $version = $tag.Substring(1)
+          $stage = Join-Path $env:RUNNER_TEMP 'neightplus-release-assets'
+          $installer = Join-Path $stage "NeightPlus_${version}_x64-setup.exe"
+          $standalone = Join-Path $stage "NeightPlus_${version}_x64.exe"
+          $names = (gh api "repos/$repo/actions/runs/$env:BUILD_RUN/artifacts" | ConvertFrom-Json).artifacts.name
+          if ($names -contains 'neightplus-windows-x64-test-builds') {
+            gh run download $env:BUILD_RUN --repo $repo --name neightplus-windows-x64-test-builds --dir $stage
+          } else {
+            # 0.4.1 was built before the workflow began staging the two EXEs separately.
+            gh run download $env:BUILD_RUN --repo $repo --name neightplus-windows-x64-test-installer --dir $stage
+            $destination = Join-Path $env:RUNNER_TEMP 'NeightPlusReleaseSource'
+            $result = Start-Process $installer -ArgumentList "/S /D=$destination" -Wait -PassThru
+            if ($result.ExitCode -ne 0) { throw "Setup exited with $($result.ExitCode)" }
+            Copy-Item (Join-Path $destination 'neightplus.exe') $standalone
+          }
+
+          $testDir = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'NeightPlusStandaloneTest')
+          Copy-Item $standalone $testDir.FullName
+          ./.github/scripts/smoke-windows.ps1 -Executable (Join-Path $testDir.FullName (Split-Path $standalone -Leaf))
+
+          $release = gh api "repos/$repo/releases/tags/$tag" | ConvertFrom-Json
+          foreach ($asset in @($installer, $standalone)) {
+            $name = Split-Path $asset -Leaf
+            $hash = (Get-FileHash -LiteralPath $asset).Hash.ToLowerInvariant()
+            $existing = $release.assets | Where-Object name -CEQ $name
+            if ($existing) {
+              if ($existing.digest -ne "sha256:$hash") { throw "The existing asset differs: $name" }
+            } else {
+              gh release upload $tag $asset --repo $repo
+            }
+            ('`{0}` · `{1}`' -f $name, $hash) >> $env:GITHUB_STEP_SUMMARY
+          }
