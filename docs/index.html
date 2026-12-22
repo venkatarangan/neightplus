@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NeightPlus · Tamil and English text editor</title>
+  <meta name="description" content="A feature-parity test build of Neight for comparing Tamil Unicode editing and save behavior on macOS and Windows.">
+  <meta name="theme-color" content="#102655">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="NeightPlus · Write into the night">
+  <meta property="og:description" content="Tamil and English writing on macOS and Windows, built with Tauri and TypeScript.">
+  <meta property="og:url" content="https://venkatarangan.github.io/neightplus/">
+  <meta property="og:image" content="https://venkatarangan.github.io/neightplus/assets/social-preview.jpg">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/neightplus.png">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <header class="site-header wrap">
+    <a class="brand" href="./"><img src="assets/neightplus.png" width="36" height="36" alt="">NeightPlus</a>
+    <nav aria-label="Project links">
+      <a href="#test">Test the editor</a>
+      <a href="https://github.com/venkatarangan/neightplus">GitHub</a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="wrap hero-inner">
+        <div>
+          <h1>Write into<br>the night.</h1>
+          <p class="subtitle">Notepad, reimagined.</p>
+          <p>A lightweight desktop editor for writing in Tamil and English on Windows and macOS.</p>
+          <div class="actions">
+            <a class="button" href="https://github.com/venkatarangan/neightplus#build-on-windows">Build on Windows</a>
+            <a href="https://github.com/venkatarangan/neightplus#build-on-macos">Build on macOS</a>
+          </div>
+        </div>
+        <figure>
+          <img src="assets/markdown-preview.png" alt="NeightPlus editing a bilingual Tamil and English document with a rendered Markdown pane.">
+          <figcaption>NeightPlus on macOS with the public bilingual fixture</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="wrap overview" id="test">
+      <div>
+        <h2>Same writing workflows, a different desktop engine</h2>
+        <p>NeightPlus is a feature-parity implementation of Neight v2026.089, which uses Python and Qt 6 through PySide6. This version uses Tauri 2 and Rust for desktop integration and TypeScript, HTML and CSS for the editor interface.</p>
+        <p>The test build uses WebKit WKWebView on macOS and Microsoft Edge WebView2 on Windows. Try the same Tamil text in both to compare rendering, caret movement, keyboard composition, editing and save fidelity.</p>
+        <a href="https://github.com/venkatarangan/neightplus/blob/main/TAMIL_TESTING.md">Tamil test guide and results</a>
+      </div>
+      <div class="features">
+        <h3>Tamil and English in one document</h3>
+        <p>Configure two input sources and switch between them with a double tap of Control.</p>
+        <h3>Writer and Techie modes</h3>
+        <p>Choose a quieter writing space or show line numbers, counters and technical editing tools.</p>
+        <h3>Markdown and PDF</h3>
+        <p>Preview Markdown alongside your text and export a searchable PDF with Tamil type.</p>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap site-footer">
+    <span>NeightPlus · MIT-licensed source</span>
+    <nav aria-label="Documentation">
+      <a href="https://github.com/venkatarangan/neightplus/blob/main/FEATURE_PARITY.md">Feature audit</a>
+      <a href="https://github.com/venkatarangan/neightplus/blob/main/PRIVACY.md">Privacy</a>
+    </nav>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,33 @@
+{
+  "name": "neightplus",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --experimental-transform-types --test src/*.test.ts",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2",
+    "highlight.js": "11.13.0",
+    "markdown-it": "^15.2.0",
+    "markdown-it-abbr": "2.0.0",
+    "markdown-it-deflist": "4.0.0",
+    "markdown-it-footnote": "4.1.0",
+    "pdfmake": "^0.3.16"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@types/markdown-it": "^14.2.0",
+    "@types/node": "^26.6.12",
+    "@types/pdfmake": "^0.3.6",
+    "typescript": "^6",
+    "vite": "^8"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  }
+}

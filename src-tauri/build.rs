@@ -1,0 +1,38 @@
+fn main() {
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
+        tauri_build::AppManifest::new().commands(&[
+            "pick",
+            "activate",
+            "save",
+            "title",
+            "finish",
+            "editor_ready",
+            "resume_document",
+            "configure_resume",
+            "recovery",
+            "checkpoint",
+            "clear_recovery",
+            "clipboard_text",
+            "input_layout",
+            "open_external",
+            "export_pdf",
+            "finish_pdf_export",
+            "menu_sync",
+            "keyboard_layouts",
+            "switch_layout",
+            "fonts",
+            "debug_info",
+            "show_debug_path",
+            "new_window",
+            "recovery_folder",
+            "empty_recovery",
+            "writing_folders",
+            "copy_text",
+            "probe_url",
+            "default_markdown",
+            "mode_preset",
+            "markdown_image",
+        ]),
+    ))
+    .expect("could not configure NeightPlus capabilities");
+}

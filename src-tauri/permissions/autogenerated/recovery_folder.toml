@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-recovery-folder"
+description = "Enables the recovery_folder command without any pre-configured scope."
+commands.allow = ["recovery_folder"]
+
+[[permission]]
+identifier = "deny-recovery-folder"
+description = "Denies the recovery_folder command without any pre-configured scope."
+commands.deny = ["recovery_folder"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-markdown-image"
+description = "Enables the markdown_image command without any pre-configured scope."
+commands.allow = ["markdown_image"]
+
+[[permission]]
+identifier = "deny-markdown-image"
+description = "Denies the markdown_image command without any pre-configured scope."
+commands.deny = ["markdown_image"]

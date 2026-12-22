@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-writing-folder"
+description = "Enables the writing_folder command without any pre-configured scope."
+commands.allow = ["writing_folder"]
+
+[[permission]]
+identifier = "deny-writing-folder"
+description = "Denies the writing_folder command without any pre-configured scope."
+commands.deny = ["writing_folder"]

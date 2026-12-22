@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-default-markdown"
+description = "Enables the default_markdown command without any pre-configured scope."
+commands.allow = ["default_markdown"]
+
+[[permission]]
+identifier = "deny-default-markdown"
+description = "Denies the default_markdown command without any pre-configured scope."
+commands.deny = ["default_markdown"]

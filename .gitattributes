@@ -1,0 +1,5 @@
+* text=auto
+fixtures/** -text
+fixtures/bilingual-mixed-endings.txt -diff
+fixtures/bilingual-utf8-bom-crlf.txt whitespace=cr-at-eol
+public/licenses/** -whitespace

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-finish-pdf-export"
+description = "Enables the finish_pdf_export command without any pre-configured scope."
+commands.allow = ["finish_pdf_export"]
+
+[[permission]]
+identifier = "deny-finish-pdf-export"
+description = "Denies the finish_pdf_export command without any pre-configured scope."
+commands.deny = ["finish_pdf_export"]

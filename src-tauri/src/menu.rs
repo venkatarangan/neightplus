@@ -1,0 +1,286 @@
+use std::collections::HashMap;
+use tauri::{
+    menu::{
+        CheckMenuItem, CheckMenuItemBuilder, MenuBuilder, MenuItem, MenuItemBuilder,
+        PredefinedMenuItem, SubmenuBuilder,
+    },
+    App, Manager, Result, Wry,
+};
+
+enum Entry {
+    Action(&'static str, &'static str, &'static str),
+    Check(&'static str, &'static str, &'static str),
+    Group(&'static str, &'static [Entry]),
+    EditRole(&'static str),
+    Divider,
+}
+
+use Entry::{Action as A, Check as C, Divider as D, EditRole as R, Group as G};
+
+const FILE: &[Entry] = &[
+    A("new", "New", "CmdOrCtrl+N"),
+    A("newWindow", "New Window", "CmdOrCtrl+Shift+N"),
+    A("open", "Open…", "CmdOrCtrl+O"),
+    D,
+    A("save", "Save", "CmdOrCtrl+S"),
+    A("saveAs", "Save As…", "CmdOrCtrl+Shift+S"),
+    D,
+    A("exportPdf", "Export Text to PDF…", ""),
+    D,
+    A("recoveryFolder", "View Recovery Folder", ""),
+    A("emptyRecovery", "Empty Recovery Folder", ""),
+    D,
+    A("close", "Exit", ""),
+];
+const EDIT: &[Entry] = &[
+    R("undo"),
+    R("redo"),
+    D,
+    R("cut"),
+    R("copy"),
+    R("paste"),
+    D,
+    A("find", "Find…", "CmdOrCtrl+F"),
+    A("findNext", "Find Next", "F3"),
+    A("replace", "Replace…", "CmdOrCtrl+H"),
+    A("replaceAll", "Replace All…", ""),
+    A("goTo", "Go To…", "CmdOrCtrl+G"),
+    D,
+    A("searchWeb", "Search with Google", "CmdOrCtrl+E"),
+    D,
+    R("selectAll"),
+    A("dateTime", "Time/Date", "F5"),
+    D,
+    A("collapseLines", "Collapse Blank Lines", ""),
+    A("insertLines", "Insert Blank Lines", ""),
+    D,
+    A("normalize", "Normalize Unicode (NFC)", ""),
+];
+const HEADINGS: &[Entry] = &[
+    A("h1", "Heading 1", "CmdOrCtrl+1"),
+    A("h2", "Heading 2", "CmdOrCtrl+2"),
+    A("h3", "Heading 3", "CmdOrCtrl+3"),
+    A("h4", "Heading 4", "CmdOrCtrl+4"),
+    A("h5", "Heading 5", "CmdOrCtrl+5"),
+    A("h6", "Heading 6", "CmdOrCtrl+6"),
+];
+const MARKDOWN: &[Entry] = &[
+    C("preview", "Preview", "CmdOrCtrl+Shift+M"),
+    A("refreshPreview", "Refresh Preview", "CmdOrCtrl+Shift+R"),
+    D,
+    G("Heading", HEADINGS),
+    D,
+    A("unordered", "Unordered List", ""),
+    A("ordered", "Ordered List", ""),
+    A("checkbox", "Checkbox", ""),
+    D,
+    A("emphasis", "Emphasis (Italic)", "CmdOrCtrl+I"),
+    A("strong", "Strong (Bold)", "CmdOrCtrl+B"),
+    A(
+        "strongEmphasis",
+        "Strong Emphasis (Bold Italic)",
+        "CmdOrCtrl+Shift+B",
+    ),
+    A("highlight", "Highlight", ""),
+    A("strike", "Strikethrough", ""),
+    D,
+    A("quote", "Quote", ""),
+    A("codeBlock", "Code Block", "CmdOrCtrl+Shift+K"),
+    D,
+    A("insertImage", "Image…", ""),
+    A("insertLink", "Hyperlink…", "CmdOrCtrl+K"),
+    D,
+    A("rule", "Horizontal Rule", ""),
+    A("table", "Table Template", ""),
+];
+const SPACING: &[Entry] = &[
+    C("spacing12", "Condensed", ""),
+    C("spacing15", "Single Line", ""),
+    C("spacing175", "1.5 Lines", ""),
+    C("spacing20", "Double", ""),
+    C("spacing30", "Triple", ""),
+];
+const MARGINS: &[Entry] = &[
+    A("margin5", "5%", ""),
+    A("margin10", "10%", ""),
+    A("margin15", "15%", ""),
+    A("margin20", "20%", ""),
+    A("margin25", "25%", ""),
+    D,
+    A("margin0", "Reset Margin", ""),
+];
+const STATUS: &[Entry] = &[
+    C("statusWords", "Word Count", ""),
+    C("statusSentences", "Sentence Count", ""),
+    C("statusCharacters", "Character Count", ""),
+    A("readingTime", "Reading Time…", ""),
+    D,
+    C("statusLine", "Cursor Line", ""),
+    C("statusColumn", "Cursor Column", ""),
+];
+const VIEW: &[Entry] = &[
+    G("Line Spacing", SPACING),
+    G("Margins", MARGINS),
+    D,
+    C("lineNumbers", "Gutter Line Numbers", "CmdOrCtrl+Shift+L"),
+    C("wordIndex", "Word Index Overlay", "CmdOrCtrl+Shift+W"),
+    C("autoHideScrollbar", "Auto-Hide Scrollbar", ""),
+    D,
+    C("partialWords", "Partial Word Highlighting", ""),
+    D,
+    G("Status Bar", STATUS),
+];
+const MODES: &[Entry] = &[
+    A("saveWriter", "Writer Mode Preset", ""),
+    A("saveTechie", "Techie Mode Preset", ""),
+];
+const AUTOSAVE: &[Entry] = &[
+    C("auto0", "Disabled", ""),
+    C("auto2", "Every 2 minutes", ""),
+    C("auto5", "Every 5 minutes", ""),
+    C("auto15", "Every 15 minutes", ""),
+    C("auto30", "Every 30 minutes", ""),
+];
+const SETTINGS: &[Entry] = &[
+    C("resume", "Continue where you left off", ""),
+    D,
+    A("appearance", "Appearance…", ""),
+    G("Save Current Settings to", MODES),
+    D,
+    A("language", "Language Switch…", ""),
+    #[cfg(target_os = "macos")]
+    A("writingFolder", "Writing Folders…", ""),
+    D,
+    G("Auto-Save Interval", AUTOSAVE),
+];
+const HELP: &[Entry] = &[
+    A("writer", "Writer (சொல்வெளி) Mode", ""),
+    A("techie", "Techie (நுட்பர்) Mode", ""),
+    D,
+    A("debug", "Debug Info", ""),
+    D,
+    A("github", "NeightPlus on GitHub", ""),
+    A("about", "About", ""),
+];
+const FORMAT: &[Entry] = &[A("font", "Font…", ""), C("wrap", "Word Wrap", "")];
+
+#[derive(Default)]
+pub struct MenuState {
+    checks: HashMap<&'static str, CheckMenuItem<Wry>>,
+    export: Option<MenuItem<Wry>>,
+}
+
+impl MenuState {
+    pub fn sync(&self, checked: &[String], markdown: bool) -> Result<()> {
+        for (id, entry) in &self.checks {
+            let desired = checked.iter().any(|name| name == id);
+            if entry.is_checked()? != desired {
+                entry.set_checked(desired)?;
+            }
+        }
+        if let Some(export) = &self.export {
+            let label = if markdown {
+                "Export Markdown to PDF…"
+            } else {
+                "Export Text to PDF…"
+            };
+            if export.text()? != label {
+                export.set_text(label)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn item(app: &App, id: &str, title: &str, shortcut: &str) -> Result<MenuItem<Wry>> {
+    let mut item = MenuItemBuilder::with_id(id, title);
+    if !shortcut.is_empty() {
+        item = item.accelerator(shortcut);
+    }
+    item.build(app)
+}
+
+fn submenu(
+    app: &App,
+    title: &str,
+    entries: &[Entry],
+    state: &mut MenuState,
+) -> Result<tauri::menu::Submenu<Wry>> {
+    let mut menu = SubmenuBuilder::new(app, title);
+    for entry in entries {
+        menu = match entry {
+            D => menu.separator(),
+            G(label, children) => menu.item(&submenu(app, label, children, state)?),
+            A(id, label, shortcut) => {
+                let action = item(app, id, label, shortcut)?;
+                if *id == "exportPdf" {
+                    state.export = Some(action.clone());
+                }
+                menu.item(&action)
+            }
+            C(id, label, shortcut) => {
+                let mut builder = CheckMenuItemBuilder::with_id(*id, label);
+                if !shortcut.is_empty() {
+                    builder = builder.accelerator(shortcut);
+                }
+                let action = builder.build(app)?;
+                state.checks.insert(id, action.clone());
+                menu.item(&action)
+            }
+            R(role) => {
+                let action = match *role {
+                    "undo" => PredefinedMenuItem::undo(app, None)?,
+                    "redo" => PredefinedMenuItem::redo(app, None)?,
+                    "cut" => PredefinedMenuItem::cut(app, None)?,
+                    "copy" => PredefinedMenuItem::copy(app, None)?,
+                    "paste" => PredefinedMenuItem::paste(app, None)?,
+                    "selectAll" => PredefinedMenuItem::select_all(app, None)?,
+                    _ => unreachable!("unknown native edit role"),
+                };
+                menu.item(&action)
+            }
+        };
+    }
+    menu.build()
+}
+
+pub fn install(app: &App) -> Result<()> {
+    let mut menu = MenuBuilder::new(app);
+    #[cfg(target_os = "macos")]
+    {
+        let application = SubmenuBuilder::new(app, "NeightPlus")
+            .item(&item(app, "quit", "Quit NeightPlus", "CmdOrCtrl+Q")?)
+            .build()?;
+        menu = menu.item(&application);
+    }
+    let mut state = MenuState::default();
+    let (file, edit, markdown, format, view, settings, help) = if cfg!(target_os = "windows") {
+        (
+            "&File",
+            "&Edit",
+            "&Markdown",
+            "F&ormat",
+            "&View",
+            "&Settings",
+            "&Help",
+        )
+    } else {
+        (
+            "File", "Edit", "Markdown", "Format", "View", "Settings", "Help",
+        )
+    };
+    for (label, entries) in [
+        (file, FILE),
+        (edit, EDIT),
+        (markdown, MARKDOWN),
+        (format, FORMAT),
+        (view, VIEW),
+        (settings, SETTINGS),
+        (help, HELP),
+    ] {
+        menu = menu.item(&submenu(app, label, entries, &mut state)?);
+    }
+    app.set_menu(menu.build()?)?;
+    app.manage(state);
+    Ok(())
+}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mode-preset"
+description = "Enables the mode_preset command without any pre-configured scope."
+commands.allow = ["mode_preset"]
+
+[[permission]]
+identifier = "deny-mode-preset"
+description = "Denies the mode_preset command without any pre-configured scope."
+commands.deny = ["mode_preset"]

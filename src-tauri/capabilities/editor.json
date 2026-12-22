@@ -1,0 +1,42 @@
+{
+  "identifier": "editor",
+  "description": "Enable local editor operations in the main window",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-pick",
+    "allow-activate",
+    "allow-save",
+    "allow-title",
+    "allow-finish",
+    "allow-editor-ready",
+    "allow-resume-document",
+    "allow-configure-resume",
+    "allow-recovery",
+    "allow-checkpoint",
+    "allow-clear-recovery",
+    "allow-clipboard-text",
+    "allow-input-layout",
+    "allow-open-external",
+    "allow-export-pdf",
+    "allow-finish-pdf-export",
+    "allow-menu-sync",
+    "allow-keyboard-layouts",
+    "allow-switch-layout",
+    "allow-fonts",
+    "allow-debug-info",
+    "allow-show-debug-path",
+    "allow-new-window",
+    "allow-recovery-folder",
+    "allow-empty-recovery",
+    "allow-writing-folders",
+    "allow-copy-text",
+    "allow-probe-url",
+    "allow-default-markdown",
+    "allow-mode-preset",
+    "allow-markdown-image"
+  ]
+}

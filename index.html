@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NeightPlus</title>
+</head>
+<body>
+  <section id="find-panel" aria-label="Find and Replace" hidden>
+    <div class="find-row">
+      <label for="find-text">Find</label><input id="find-text" autocomplete="off" spellcheck="false">
+      <button id="find-previous" title="Find previous (Shift+F3)">Previous</button>
+      <button id="find-next" title="Find next (F3)">Next</button>
+      <label class="check"><input type="checkbox" id="match-case"> Match case</label>
+      <button id="show-replace" aria-expanded="false" aria-controls="replace-row">Replace…</button>
+      <button id="escapes" title="Find and Replace escape sequences">ⓘ</button>
+      <button id="close-find" aria-label="Close Find">×</button>
+    </div>
+    <div class="find-row" id="replace-row" hidden>
+      <label for="replace-text">Replace</label><input id="replace-text" autocomplete="off" spellcheck="false">
+      <button id="replace-one">Replace</button><button id="replace-all">Replace All</button>
+    </div>
+    <div id="find-result" role="status" hidden></div>
+  </section>
+  <main id="workspace">
+    <section id="edit-pane" aria-label="Editor">
+      <div id="gutter" aria-hidden="true" hidden></div>
+      <div id="edit-surface">
+        <textarea id="editor" aria-label="Document text" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off"></textarea>
+        <div id="adornments" aria-hidden="true"></div>
+      </div>
+    </section>
+    <div id="splitter" role="separator" aria-label="Markdown preview divider" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" tabindex="0" hidden></div>
+    <section id="preview" class="formatted" aria-label="Markdown preview" tabindex="0" hidden></section>
+  </main>
+  <footer aria-label="Document status">
+    <span id="state" role="status">New document</span>
+    <button id="retry-save" hidden>Retry Save</button>
+    <span id="notice" role="status" hidden></span>
+    <span id="reading">Read: &lt;1 min</span><span id="words" title="Toggle Word Index Overlay">Words: 0</span>
+    <span id="sentences">Sentences: 0</span><span id="characters">Chars: 0</span>
+    <span id="line">Ln 1</span><span id="column">Col 1</span><span id="layout" hidden></span><span id="matches" hidden></span>
+  </footer>
+  <dialog id="prompt" aria-labelledby="prompt-title" aria-describedby="prompt-body">
+    <form method="dialog">
+      <h1 id="prompt-title"></h1><p id="prompt-body"></p><div class="choices"></div>
+    </form>
+  </dialog>
+  <dialog id="options" aria-labelledby="options-title">
+    <form method="dialog">
+      <h1 id="options-title"></h1><p></p><div class="option-fields"></div><div class="choices"></div>
+    </form>
+  </dialog>
+  <dialog id="debug" aria-labelledby="debug-title">
+    <form method="dialog">
+      <h1 id="debug-title">Debug Info</h1>
+      <p>Review the diagnostics before sharing a bug report.</p>
+      <pre id="debug-summary" tabindex="0"></pre>
+      <details><summary>Recent Save Activity</summary><pre id="debug-activity" tabindex="0"></pre></details>
+      <details id="debug-path-section"><summary>File Paths</summary><div id="debug-paths"></div></details>
+      <div class="choices"><button id="copy-debug" type="button">Copy Debug Info</button>
+        <button id="default-markdown" type="button">Set Default Markdown App…</button>
+        <button value="reset">Reset Configuration…</button><button value="close" autofocus>Close</button></div>
+    </form>
+  </dialog>
+  <dialog id="about" aria-labelledby="about-title">
+    <form method="dialog">
+      <header class="about-heading">
+        <img id="about-icon" width="64" height="64" alt="">
+        <div><h1 id="about-title">About NeightPlus</h1><p id="about-version"></p></div>
+      </header>
+      <p class="about-byline">Write into the night.</p>
+      <p>A desktop editor for Tamil and English. NeightPlus aims for feature parity with Neight v2026.089, a Python and Qt 6 app built with PySide6.</p>
+      <p>This test build uses Tauri 2, Rust and TypeScript, with HTML and CSS in the system WebView. Use it to compare Tamil Unicode rendering, keyboard input, editing and saving.</p>
+      <nav aria-label="Project information">
+        <button type="button" data-project-link="">GitHub</button>
+        <button type="button" data-project-link="/blob/main/README.md">README</button>
+        <button type="button" data-project-link="/blob/main/PRIVACY.md">Privacy</button>
+      </nav>
+      <div class="choices"><button value="close" autofocus>Close</button></div>
+    </form>
+  </dialog>
+  <dialog id="exported-pdf" aria-labelledby="exported-pdf-title">
+    <form method="dialog">
+      <h1 id="exported-pdf-title">Export Successful</h1>
+      <label>PDF saved to <input id="exported-pdf-path" readonly></label>
+      <div class="choices"><button id="copy-pdf-path" type="button">Copy Path</button>
+        <button value="open">Open PDF</button><button value="close" autofocus>Close</button></div>
+    </form>
+  </dialog>
+  <div id="context-actions" class="popover" role="menu" hidden></div>
+  <div id="status-actions" class="popover" role="menu" hidden></div>
+  <dialog id="go-to" aria-labelledby="go-to-title">
+    <form method="dialog">
+      <h1 id="go-to-title">Go To Line</h1>
+      <label>Line <input name="line" type="number" min="1" required autofocus></label>
+      <div class="choices"><button value="cancel" formnovalidate>Cancel</button><button value="go">Go</button></div>
+    </form>
+  </dialog>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
