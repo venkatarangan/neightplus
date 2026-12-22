@@ -8,6 +8,15 @@ This test build makes it easier to compare how the two desktop WebViews render T
 
 [Project site](https://venkatarangan.github.io/neightplus/) · [Build guide](DEVELOPMENT.md) · [Privacy](PRIVACY.md) · [Report an issue](https://github.com/venkatarangan/neightplus/issues)
 
+## Download NeightPlus 0.4.0
+
+| Platform | Direct download | How to run |
+| --- | --- | --- |
+| macOS 15+ on Apple Silicon | [NeightPlus macOS ZIP](https://github.com/venkatarangan/neightplus/releases/download/v0.4.0/NeightPlus_0.4.0_macos_arm64.zip) | Unzip the archive and open `NeightPlus.app`. |
+| Windows 11 x64 | [NeightPlus Windows setup](https://github.com/venkatarangan/neightplus/releases/download/v0.4.0/NeightPlus_0.4.0_x64-setup.exe) | Run the setup executable and launch NeightPlus from the Start menu. |
+
+These are test packages. The Windows installer was built in GitHub Actions and includes the WebView2 offline installer. See the [prerelease](https://github.com/venkatarangan/neightplus/releases/tag/v0.4.0) for checksums and signing details.
+
 ![NeightPlus editing a bilingual document beside its Markdown preview](docs/assets/markdown-preview.png)
 
 [About dialog screenshot](docs/assets/about.png) · [Social preview artwork](docs/assets/social-preview.jpg)
