@@ -8,14 +8,15 @@ This test build makes it easier to compare how the two desktop WebViews render T
 
 [Project site](https://venkatarangan.github.io/neightplus/) · [Build guide](DEVELOPMENT.md) · [Privacy](PRIVACY.md) · [Report an issue](https://github.com/venkatarangan/neightplus/issues)
 
-## Download NeightPlus 0.4.0
+## Download NeightPlus 0.4.1
 
 | Platform | Direct download | How to run |
 | --- | --- | --- |
-| macOS 15+ on Apple Silicon | [NeightPlus macOS ZIP](https://github.com/venkatarangan/neightplus/releases/download/v0.4.0/NeightPlus_0.4.0_macos_arm64.zip) | Unzip the archive and open `NeightPlus.app`. |
-| Windows 11 x64 | [NeightPlus Windows setup](https://github.com/venkatarangan/neightplus/releases/download/v0.4.0/NeightPlus_0.4.0_x64-setup.exe) | Run the setup executable and launch NeightPlus from the Start menu. |
+| Windows 11 x64 | [Setup installer](https://github.com/venkatarangan/neightplus/releases/download/v0.4.1/NeightPlus_0.4.1_x64-setup.exe) | Run Setup and launch NeightPlus from the Start menu. Setup includes the offline WebView2 installer. |
+| Windows 11 x64 | [Standalone EXE](https://github.com/venkatarangan/neightplus/releases/download/v0.4.1/NeightPlus_0.4.1_x64.exe) | Run the EXE directly. It uses the Microsoft Edge WebView2 Runtime already installed on your PC. |
+| macOS 15+ on Apple Silicon | [NeightPlus macOS ZIP](https://github.com/venkatarangan/neightplus/releases/download/v0.4.1/NeightPlus_0.4.1_macos_arm64.zip) | Unzip the archive and open `NeightPlus.app`. |
 
-These are test packages. The Windows installer was built in GitHub Actions and includes the WebView2 offline installer. See the [prerelease](https://github.com/venkatarangan/neightplus/releases/tag/v0.4.0) for checksums and signing details.
+These are unsigned test builds. GitHub Actions built Windows Setup and verified that the same executable launches on its own. See the [prerelease](https://github.com/venkatarangan/neightplus/releases/tag/v0.4.1) for checksums and license notices.
 
 ![NeightPlus editing a bilingual document beside its Markdown preview](docs/assets/markdown-preview.png)
 
@@ -42,7 +43,7 @@ npm test
 npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis
 ```
 
-The installer is written to `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`. Run `npm run tauri dev` to launch the editor from source. The [Windows build workflow](.github/workflows/windows.yml) exercises the same installer command. Use the [store preparation guide](STORE_RELEASE.md) for release signing and installation checks.
+The standalone executable is written to `src-tauri/target/x86_64-pc-windows-msvc/release/neightplus.exe` and Setup to `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`. Run `npm run tauri dev` to launch from source. The [Windows build workflow](.github/workflows/windows.yml) checks both forms. The [store preparation guide](STORE_RELEASE.md) covers signing and installation checks.
 
 ## Build on macOS
 

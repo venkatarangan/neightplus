@@ -15,7 +15,9 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 cargo clippy --locked --manifest-path src-tauri/Cargo.toml -- -D warnings
 ```
 
-Build the Windows x64 NSIS installer on Windows and the arm64 `.app` bundle on Apple Silicon. See the [build commands](README.md#build-on-windows). The first build downloads development dependencies. The Windows installer includes the WebView2 Evergreen offline installer.
+Build the Windows x64 standalone executable and NSIS installer on Windows and the arm64 `.app` bundle on Apple Silicon. See the [build commands](README.md#build-on-windows). The first build downloads development dependencies. Windows Setup includes the WebView2 Evergreen offline installer. The standalone binary uses the system WebView2 Runtime.
+
+The [Windows build workflow](.github/workflows/windows.yml) tests the installed app and launches the standalone executable from a separate directory. The [release attachment workflow](.github/workflows/publish-windows.yml) checks the build's source commit against the prerelease tag before uploading assets. The 0.4.1 standalone download was copied from the installed output of that release's verified Setup.
 
 ## Code map
 
