@@ -21,6 +21,7 @@ fn main() {
             "keyboard_layouts",
             "switch_layout",
             "fonts",
+            "pdf_font",
             "debug_info",
             "show_debug_path",
             "new_window",

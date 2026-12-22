@@ -31,6 +31,48 @@ const markdown = new MarkdownIt({
 markdown.validateLink = href => href.startsWith('#') || externalLink(href);
 const localImage = /^(?![a-z][\w+.-]*:|\/\/)[^\0]+\.(?:png|jpe?g|gif|webp)(?:[?#].*)?$/i;
 
+const inlineHtml: Readonly<Record<string, string>> = Object.freeze({
+  b: 'strong', strong: 'strong', i: 'em', em: 'em', u: 'u', s: 's', del: 's', sub: 'sub', sup: 'sup', mark: 'mark', kbd: 'kbd',
+});
+// Allow the formatting tags commonly used in notes. Their matched forms have
+// no attributes and cannot cause navigation or fetch resources.
+markdown.inline.ruler.before('html_inline', 'formatting_html', (state, silent) => {
+  if (state.src[state.pos] !== '<') return false;
+  const match = /^<(\/?)([a-z]+)\s*(\/?)>/i.exec(state.src.slice(state.pos, state.pos + 20));
+  if (!match) return false;
+  const [, close, raw, selfClosing] = match;
+  const name = raw.toLowerCase();
+  if (name === 'br' && !close) {
+    if (!silent) state.push('hardbreak', 'br', 0);
+  } else {
+    if (!Object.hasOwn(inlineHtml, name) || selfClosing) return false;
+    const tag = inlineHtml[name];
+    if (!silent) {
+      const token = state.push(`${tag}_${close ? 'close' : 'open'}`, tag, 0);
+      token.nesting = close ? -1 : 1;
+    }
+  }
+  state.pos += match[0].length;
+  return true;
+});
+
+markdown.core.ruler.before('inline', 'block_attributes', state => {
+  for (const [index, token] of state.tokens.entries()) {
+    if (token.type !== 'inline' || index === 0) continue;
+    const opener = state.tokens[index - 1];
+    if (!['heading_open', 'paragraph_open'].includes(opener.type)) continue;
+    const suffix = /\s+\{([^{}\n]{1,240})\}\s*$/u.exec(token.content);
+    if (!suffix) continue;
+    const attributes = suffix[1].trim().split(/\s+/u);
+    if (!attributes.every(attribute => /^[#.][\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}_-]*$/u.test(attribute))) continue;
+    const ids = attributes.filter(attribute => attribute.startsWith('#'));
+    if (ids.length > 1) continue;
+    if (ids[0]) opener.attrSet('id', `md-${ids[0].slice(1)}`);
+    for (const attribute of attributes) if (attribute.startsWith('.')) opener.attrJoin('class', `md-class-${attribute.slice(1)}`);
+    token.content = token.content.slice(0, suffix.index);
+  }
+});
+
 // Accept relative image references without enabling relative or unsafe link navigation.
 markdown.inline.ruler.before('image', 'relative_image', (state, silent) => {
   if (state.src.slice(state.pos, state.pos + 2) !== '![') return false;
@@ -100,14 +142,17 @@ markdown.core.ruler.push('table_of_contents', state => {
   const headings: Heading[] = [];
   const ids = new Set<string>();
   for (const [index, token] of state.tokens.entries()) {
-    if (token.type !== 'heading_open') continue;
-    const text = state.tokens[index + 1].children?.map(child => child.content).join('') ?? '';
+    const heading = token.type === 'heading_open';
+    const explicitId = token.attrGet('id');
+    if (!heading && !explicitId) continue;
+    const text = heading ? state.tokens[index + 1].children?.map(child => child.content).join('') ?? '' : '';
     const slug = text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'heading';
-    let id = `md-${slug}`;
-    for (let suffix = 2; ids.has(id); suffix++) id = `md-${slug}-${suffix}`;
+    const base = explicitId ? String(explicitId) : `md-${slug}`;
+    let id = base;
+    for (let suffix = 2; ids.has(id); suffix++) id = `${base}-${suffix}`;
     token.attrSet('id', id);
     ids.add(id);
-    headings.push({ id, text, level: Number(token.tag.slice(1)) });
+    if (heading) headings.push({ id, text, level: Number(token.tag.slice(1)) });
   }
   for (let index = state.tokens.length - 2; index > 0; index--) {
     const token = state.tokens[index];

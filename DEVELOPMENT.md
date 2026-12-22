@@ -35,8 +35,10 @@ Unchanged documents keep their original bytes, including BOM and line endings. S
 
 The macOS app keeps a security-scoped selection when granted by the picker. **Settings → Writing Folders** can remember directory access. If a signed sandboxed build is refused permission to stage a sibling file, use Save As in a permitted directory. Keep a recovery copy until the replacement succeeds. The platform-specific acceptance checks are in the [store preparation guide](STORE_RELEASE.md).
 
-WebView settings and the native recovery profile are local. **Help → Debug Info** lists the profile and runtime. Recent save activity is kept in a short in-memory log, without paths or text. File paths are collapsed by default and are excluded when copying the collapsed report. Each path entry supports copying and revealing the location. **Reset Configuration** resets editor preferences after confirmation. Saved mode files and document recovery have their own controls.
+WebView settings and the native recovery profile are local. **Help → Debug Info** lists the profile and runtime. A shared, bounded JSON file retains the last 100 save and recovery outcomes with timestamps. It records neither document paths nor text. File paths are collapsed by default and are excluded when copying the collapsed report. Each path entry supports copying and revealing the location. **Reset Configuration** resets editor preferences after confirmation. Saved mode files and document recovery have their own controls.
 
 ## Change checks
+
+The pinned pdfmake browser renderer records the logical Tamil sequence in each drawn span. The npm install step applies the small renderer patch. When updating pdfmake, rerun the PDF extraction regression with `கௌ` and compare it in the PDF readers the project supports.
 
 Run the two test suites after changes to editing or save behavior. Repeat the [Tamil checklist](TAMIL_TESTING.md) on the actual app after a WebView, Tauri or operating system update. Use the shared fixtures for bug reports and screenshots and capture only the app window. Review and update [dependency notices](THIRD_PARTY.md) when changing lockfiles. GitHub Pages publishes the static files under `docs/` from `main`.

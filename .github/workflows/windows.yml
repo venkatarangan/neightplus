@@ -15,8 +15,8 @@ jobs:
     env:
       RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-msvc
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
@@ -27,7 +27,29 @@ jobs:
       - run: npm run build
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - run: npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis -- --locked
-      - uses: actions/upload-artifact@v4
+      - name: Install and launch a public fixture
+        shell: pwsh
+        run: |
+          $installer = Get-Item 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe'
+          $destination = Join-Path $env:RUNNER_TEMP 'NeightPlusSmoke'
+          $result = Start-Process $installer.FullName -ArgumentList "/S /D=$destination" -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Setup exited with $($result.ExitCode)" }
+          $fixture = (Resolve-Path 'fixtures/bilingual.md').Path
+          $before = (Get-FileHash $fixture).Hash
+          $app = Start-Process (Join-Path $destination 'neightplus.exe') -ArgumentList ('--new-window "' + $fixture + '"') -PassThru
+          try {
+            if (!$app.WaitForInputIdle(15000)) { throw 'The desktop app did not reach its message loop' }
+            Start-Sleep -Seconds 3
+            if ($app.HasExited) { throw "The desktop app exited with $($app.ExitCode)" }
+            if ((Get-FileHash $fixture).Hash -ne $before) { throw 'Opening the Markdown fixture changed it' }
+            $os = Get-CimInstance Win32_OperatingSystem
+            Write-Output "$($os.Caption) $($os.Version)"
+            Get-Item "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe" -ErrorAction SilentlyContinue |
+              ForEach-Object { Write-Output "WebView2 $($_.VersionInfo.ProductVersion)" }
+          } finally {
+            if (!$app.HasExited -and (!$app.CloseMainWindow() -or !$app.WaitForExit(5000))) { $app.Kill() }
+          }
+      - uses: actions/upload-artifact@v6
         with:
           name: neightplus-windows-x64-test-installer
           path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe

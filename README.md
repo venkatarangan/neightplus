@@ -24,7 +24,7 @@ These are test packages. The Windows installer was built in GitHub Actions and i
 ## Writing tools
 
 - Open and save plain text and Markdown. Find and replace literal text, normalize Unicode to NFC on request, and use Tamil and English word counts and reading times.
-- Use a searchable system font list, configurable line spacing and margins, and a side-by-side Markdown preview. Export searchable A4 PDFs with bundled Tamil type.
+- Use a searchable system font list, configurable line spacing and margins, and a side-by-side Markdown preview. Export searchable A4 PDFs using supported installed fonts, with Noto Sans Tamil available as a fallback.
 - Enable double-Control under **Settings → Language Switch** to toggle configured input sources. **Control+,** and **Control+.** select each source directly.
 - Switch between **Help → Writer (சொல்வெளி) Mode** and **Techie (நுட்பர்) Mode**. Save custom versions under **Settings → Save Current Settings to**.
 - Configure autosave and recovery. If a save is refused, the editor retains the draft and protects the existing file. Read the [save and recovery notes](DEVELOPMENT.md#save-and-recovery) before testing unusual storage providers.

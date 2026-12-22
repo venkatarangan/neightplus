@@ -3,7 +3,35 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs, io,
     path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
 };
+
+const SAVE_LOG_LIMIT: usize = 100;
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub enum SaveOutcome {
+    #[serde(rename = "Background save completed")]
+    Autosaved,
+    #[serde(rename = "Background save refused. Retry scheduled")]
+    AutosaveDeferred,
+    #[serde(rename = "Manual save completed")]
+    Saved,
+    #[serde(rename = "Manual save refused")]
+    SaveRefused,
+    #[serde(rename = "Recovery copy saved")]
+    Protected,
+    #[serde(rename = "Recovery copy could not be saved")]
+    CheckpointFailed,
+    #[serde(rename = "Recovery copy could not be cleared")]
+    ClearFailed,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveEvent {
+    time_ms: u64,
+    outcome: SaveOutcome,
+}
 
 pub struct Profile {
     pub folder: PathBuf,
@@ -143,6 +171,36 @@ impl Profile {
         files::replace(&self.root.join(name), &serde_json::to_vec(value)?)
     }
 
+    pub fn save_log_path(&self) -> PathBuf {
+        self.root.join("save-activity.json")
+    }
+
+    pub fn save_activity(&self) -> io::Result<Vec<SaveEvent>> {
+        Ok(self.read_data("save-activity.json")?.unwrap_or_default())
+    }
+
+    pub fn record_save_activity(&self, outcome: SaveOutcome) {
+        let append = || -> io::Result<()> {
+            let lock = fs::OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .read(true)
+                .write(true)
+                .open(self.root.join("save-activity.lock"))?;
+            lock.lock()?;
+            let mut events = self.save_activity().unwrap_or_default();
+            let time_ms = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as u64;
+            events.push(SaveEvent { time_ms, outcome });
+            events.drain(..events.len().saturating_sub(SAVE_LOG_LIMIT));
+            self.write_data("save-activity.json", &events)
+        };
+        // Diagnostics must never change the outcome of a document operation.
+        let _ = append();
+    }
+
     pub fn remember(&self, bookmark: Option<&[u8]>) -> io::Result<()> {
         let path = self.folder.join("last-document");
         match bookmark {
@@ -189,6 +247,36 @@ fn remove(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn save_diagnostics_are_bounded_and_survive_windows_and_restart() {
+        let directory = tempfile::tempdir().unwrap();
+        let primary = Profile::open(directory.path().into()).unwrap();
+        let secondary = Profile::secondary(directory.path().into()).unwrap();
+        std::thread::scope(|threads| {
+            threads.spawn(|| {
+                for _ in 0..60 {
+                    primary.record_save_activity(SaveOutcome::Autosaved);
+                }
+            });
+            threads.spawn(|| {
+                for _ in 0..60 {
+                    secondary.record_save_activity(SaveOutcome::Protected);
+                }
+            });
+        });
+        assert_eq!(primary.save_activity().unwrap().len(), SAVE_LOG_LIMIT);
+        secondary.record_save_activity(SaveOutcome::AutosaveDeferred);
+        drop(primary);
+        let reopened = Profile::open(directory.path().into()).unwrap();
+        let events = reopened.save_activity().unwrap();
+        assert_eq!(events.len(), SAVE_LOG_LIMIT);
+        assert_eq!(
+            events.last().unwrap().outcome,
+            SaveOutcome::AutosaveDeferred
+        );
+        assert_eq!(reopened.save_log_path(), secondary.save_log_path());
+    }
 
     #[test]
     fn secondary_slots_preserve_live_drafts_and_recover_orphaned_writing() {

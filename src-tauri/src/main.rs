@@ -14,7 +14,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Mutex,
 };
-use storage::{Draft, Profile};
+use storage::{Draft, Profile, SaveOutcome};
 use tauri::{
     AppHandle, DragDropEvent, Emitter, Manager, RunEvent, State, WebviewWindow, WindowEvent,
 };
@@ -284,6 +284,27 @@ async fn save(
     request: SaveRequest,
 ) -> Result<Option<Snapshot>, String> {
     local(&window)?;
+    let background = request.background;
+    let result = save_document(&window, &profile, &state, request);
+    let outcome = match (&result, background) {
+        (Ok(Some(_)), true) => Some(SaveOutcome::Autosaved),
+        (Err(_), true) => Some(SaveOutcome::AutosaveDeferred),
+        (Ok(Some(_)), false) => Some(SaveOutcome::Saved),
+        (Err(_), false) => Some(SaveOutcome::SaveRefused),
+        (Ok(None), _) => None,
+    };
+    if let Some(outcome) = outcome {
+        profile.record_save_activity(outcome);
+    }
+    result
+}
+
+fn save_document(
+    window: &WebviewWindow,
+    profile: &Profile,
+    state: &Mutex<Editor>,
+    request: SaveRequest,
+) -> Result<Option<Snapshot>, String> {
     let SaveRequest {
         text,
         save_as,
@@ -312,14 +333,14 @@ async fn save(
                     })
                 })
                 .unwrap_or_else(|| suggested_name(&text));
-            let Some(selected) = platform::choose(&window, Picker::Save(name))? else {
+            let Some(selected) = platform::choose(window, Picker::Save(name))? else {
                 return Ok(None);
             };
             selected
         }
     };
     let mut editor = state.lock().unwrap();
-    let owner = claim(&editor, &profile, &selected.path);
+    let owner = claim(&editor, profile, &selected.path);
     if background && owner.is_none() {
         return Err(
             "Another NeightPlus window has this document open. Your edits are backed up locally."
@@ -354,7 +375,7 @@ async fn save(
     let snapshot = saved.snapshot();
     editor.current = Some(saved);
     if !background {
-        report_resume(&window, &profile, &editor);
+        report_resume(window, profile, &editor);
     }
     Ok(Some(snapshot))
 }
@@ -375,15 +396,23 @@ async fn checkpoint(
     draft: Draft,
 ) -> Result<(), String> {
     local(&window)?;
-    profile
-        .checkpoint(&draft)
-        .map_err(|error| error.to_string())
+    let result = profile.checkpoint(&draft);
+    profile.record_save_activity(if result.is_ok() {
+        SaveOutcome::Protected
+    } else {
+        SaveOutcome::CheckpointFailed
+    });
+    result.map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 async fn clear_recovery(window: WebviewWindow, profile: State<'_, Profile>) -> Result<(), String> {
     local(&window)?;
-    profile.clear_recovery().map_err(|error| error.to_string())
+    let result = profile.clear_recovery();
+    if result.is_err() {
+        profile.record_save_activity(SaveOutcome::ClearFailed);
+    }
+    result.map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -524,7 +553,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             pick, activate, save, title, finish, editor_ready, resume_document, configure_resume,
             recovery, checkpoint, clear_recovery, clipboard_text, input_layout, open_external, export_pdf, finish_pdf_export,
-            native::menu_sync, native::keyboard_layouts, native::switch_layout, native::fonts,
+            native::menu_sync, native::keyboard_layouts, native::switch_layout, native::fonts, native::pdf_font,
             native::debug_info, native::show_debug_path, native::new_window, native::recovery_folder, native::empty_recovery,
             native::writing_folders, native::copy_text, native::probe_url, native::default_markdown,
             native::mode_preset, native::markdown_image

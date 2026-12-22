@@ -1,6 +1,6 @@
 # Store preparation
 
-NeightPlus 0.4.0 is a desktop test build. The app ID is `io.github.venkatarangan.neightplus`. Use this identity consistently for later NeightPlus upgrades and register separate store entries. The bundles advertise `.txt`, `.md` and `.markdown` for Open With. Default app changes require an explicit system action.
+NeightPlus is a desktop test build. The app ID is `io.github.venkatarangan.neightplus`. Use this identity consistently for later NeightPlus upgrades and register separate store entries. The bundles advertise `.txt`, `.md` and `.markdown` for Open With. Default app changes require an explicit system action.
 
 ## Windows x64
 

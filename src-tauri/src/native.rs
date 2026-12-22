@@ -53,6 +53,21 @@ pub async fn fonts(window: WebviewWindow) -> Result<Vec<String>, String> {
     platform::font_families(&window)
 }
 
+#[tauri::command]
+pub async fn pdf_font(
+    window: WebviewWindow,
+    family: String,
+    weight: u16,
+    italic: bool,
+) -> Result<Option<platform::PdfFont>, String> {
+    local(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        platform::pdf_font(&window, family, weight, italic)
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Diagnostics {
@@ -63,6 +78,8 @@ pub struct Diagnostics {
     architecture: &'static str,
     profile_path: String,
     recovery_path: String,
+    save_log_path: String,
+    save_activity: Option<Vec<crate::storage::SaveEvent>>,
     document_path: Option<String>,
     application_path: Option<String>,
     runtime: Option<String>,
@@ -90,6 +107,8 @@ pub fn debug_info(
         architecture: std::env::consts::ARCH,
         profile_path: profile.root.display().to_string(),
         recovery_path: profile.folder.join("recovery.json").display().to_string(),
+        save_log_path: profile.save_log_path().display().to_string(),
+        save_activity: profile.save_activity().ok(),
         document_path: editor
             .lock()
             .unwrap()
@@ -115,6 +134,7 @@ pub fn show_debug_path(
         "app" => std::env::current_exe().ok(),
         "profile" => Some(profile.root.clone()),
         "recovery" => Some(profile.folder.join("recovery.json")),
+        "saveLog" => Some(profile.save_log_path()),
         "document" => editor
             .lock()
             .unwrap()

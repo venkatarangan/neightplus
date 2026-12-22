@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import type { InstalledPdfFace, PdfVariant } from './pdf-fonts';
 import { version } from '../package.json';
 import appIcon from '../src-tauri/icons/icon.png?inline';
 import { Controller, type Action, type Document, type Draft, type SaveState } from './controller';
@@ -464,6 +465,7 @@ async function applyMode(mode: 'writer' | 'techie') {
 type Diagnostics = {
   version: string; identifier: string; platform: string; architecture: string; osVersion?: string;
   profilePath: string; recoveryPath: string; documentPath: string | null; applicationPath: string | null; runtime: string | null;
+  saveLogPath: string; saveActivity: { timeMs: number; outcome: string }[] | null;
 };
 async function showDebug() {
   const info = await invoke<Diagnostics>('debug_info');
@@ -489,9 +491,11 @@ async function showDebug() {
     { key: 'app', label: 'App', path: info.applicationPath },
     { key: 'profile', label: 'Profile', path: info.profilePath },
     { key: 'recovery', label: 'Recovery', path: info.recoveryPath },
+    { key: 'saveLog', label: 'Save Activity Log', path: info.saveLogPath },
     { key: 'document', label: 'Document', path: info.documentPath },
   ];
-  const activity = controller.saveActivity.join('\n') || 'No save activity in this window.';
+  const activity = info.saveActivity?.map(event => `${new Date(event.timeMs).toISOString()}  ${event.outcome}`).join('\n')
+    || (info.saveActivity ? 'No save activity recorded.' : 'Save activity log unavailable.');
   element('debug-activity').textContent = activity;
   element('debug-paths').replaceChildren(...entries.map(({ key, label, path }) => {
     const row = document.createElement('div');
@@ -608,12 +612,27 @@ async function exportPdf() {
   const text = textarea.value;
   const documentName = controller.name;
   const title = documentName.replace(/\.(txt|md|markdown)$/i, '');
+  const family = settings.font;
+  const weight = settings.weight;
+  const variants: [PdfVariant, number, boolean][] = [
+    ['normal', weight, false], ['bold', Math.max(700, weight), false],
+    ['italics', weight, true], ['bolditalics', Math.max(700, weight), true],
+  ];
+  const faces: Partial<Record<PdfVariant, InstalledPdfFace>> = {};
+  if (family !== 'System') {
+    await Promise.all(variants.map(async ([variant, weight, italic]) => {
+      const face = await invoke<InstalledPdfFace | null>('pdf_font', { family, weight, italic }).catch(() => null);
+      if (face) faces[variant] = face;
+    }));
+  }
   const { createPdf } = await import('./pdf');
-  const bytes = await createPdf(text, isMarkdown(documentName), title, Math.max(10, settings.size + zoom), settings.spacing, images);
+  const { bytes, substituted } = await createPdf(text, isMarkdown(documentName), title, Math.max(10, settings.size + zoom), settings.spacing, images,
+    family === 'System' ? undefined : { faces, italic: settings.italic });
   const path = await invoke<string | null>('export_pdf', { name: `${title}.pdf`, bytes: Array.from(bytes) });
   if (!path) return;
   const dialog = element<HTMLDialogElement>('exported-pdf');
   element<HTMLInputElement>('exported-pdf-path').value = path;
+  element('exported-pdf-font-note').hidden = !substituted;
   const copy = element<HTMLButtonElement>('copy-pdf-path');
   copy.textContent = 'Copy Path';
   copy.onclick = () => {

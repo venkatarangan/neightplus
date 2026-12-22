@@ -163,6 +163,73 @@ pub fn font_families(window: &WebviewWindow) -> Result<Vec<String>, String> {
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfFont {
+    encoded: String,
+    postscript_name: Option<String>,
+}
+
+const MAX_PDF_FONT_BYTES: u32 = 16 * 1024 * 1024;
+
+fn pdf_embedding_allowed(os2: &[u8]) -> bool {
+    // PDFKit subsets fonts. Respect the embedding level and reject fonts whose
+    // flags require whole-font embedding or only allow embedded bitmaps.
+    matches!(os2.get(8..10), Some([0, 0 | 4 | 8]))
+}
+
+#[cfg(test)]
+#[test]
+fn pdf_embedding_respects_restrictions_and_subsetting_flags() {
+    for (flags, permitted) in [
+        (0u16, true),
+        (4, true),
+        (8, true),
+        (2, false),
+        (0x104, false),
+        (0x200, false),
+    ] {
+        let mut table = [0; 10];
+        table[8..].copy_from_slice(&flags.to_be_bytes());
+        assert_eq!(pdf_embedding_allowed(&table), permitted);
+    }
+    assert!(!pdf_embedding_allowed(&[]));
+}
+
+pub fn pdf_font(
+    window: &WebviewWindow,
+    family: String,
+    weight: u16,
+    italic: bool,
+) -> Option<PdfFont> {
+    use base64::Engine;
+
+    if family.is_empty()
+        || family.len() > 256
+        || family.contains('\0')
+        || !(100..=900).contains(&weight)
+    {
+        return None;
+    }
+    #[cfg(target_os = "macos")]
+    let (bytes, name) = mac::pdf_font(window, family, weight, italic)?;
+    #[cfg(target_os = "windows")]
+    let (bytes, name) = {
+        let _ = window;
+        windows::pdf_font(&family, weight, italic)?
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let (bytes, name): (Vec<u8>, Option<String>) = {
+        let _ = (window, italic);
+        None?
+    };
+
+    Some(PdfFont {
+        encoded: base64::engine::general_purpose::STANDARD.encode(bytes),
+        postscript_name: name,
+    })
+}
+
 #[cfg(target_os = "macos")]
 pub fn set_markdown_default(window: &WebviewWindow) -> Result<(), String> {
     mac::set_markdown_default(window)
@@ -172,7 +239,13 @@ pub fn set_markdown_default(window: &WebviewWindow) -> Result<(), String> {
 mod mac {
     use super::{Layout, Picker, Selection, WebviewWindow};
     use objc2::{rc::Retained, runtime::Bool, MainThreadMarker};
-    use objc2_app_kit::{NSFontManager, NSModalResponseOK, NSOpenPanel, NSSavePanel, NSWorkspace};
+    use objc2_app_kit::{
+        NSFontManager, NSFontTraitMask, NSModalResponseOK, NSOpenPanel, NSSavePanel, NSWorkspace,
+    };
+    use objc2_core_foundation::{CFString, CFURL};
+    use objc2_core_text::{
+        kCTFontTableOS2, kCTFontURLAttribute, CTFont, CTFontSymbolicTraits, CTFontTableOptions,
+    };
     use objc2_foundation::{
         NSArray, NSBundle, NSData, NSError, NSString, NSURLBookmarkCreationOptions,
         NSURLBookmarkResolutionOptions, NSURL,
@@ -418,6 +491,94 @@ mod mac {
             .flatten()
             .ok_or_else(|| "The installed font list is unavailable.".into())
     }
+
+    fn resolve_pdf_font(
+        main: MainThreadMarker,
+        family: &str,
+        weight: u16,
+        italic: bool,
+    ) -> Option<(std::path::PathBuf, String)> {
+        let traits = if italic {
+            NSFontTraitMask::ItalicFontMask
+        } else {
+            NSFontTraitMask::empty()
+        };
+        let appkit_weight = match weight {
+            100..=350 => 3,
+            351..=449 => 5,
+            450..=549 => 6,
+            550..=649 => 8,
+            650..=799 => 9,
+            _ => 12,
+        };
+        let font = NSFontManager::sharedFontManager(main).fontWithFamily_traits_weight_size(
+            &NSString::from_str(family),
+            traits,
+            appkit_weight,
+            12.0,
+        )?;
+        if font.familyName()?.to_string() != family {
+            return None;
+        }
+
+        let name = font.fontName().to_string();
+        let name_cf = CFString::from_str(&name);
+        // Resolve the PostScript name selected by AppKit, and verify that Core Text
+        // did not substitute another font for it.
+        let font = unsafe { CTFont::with_name(&name_cf, 12.0, std::ptr::null()) };
+        if unsafe { font.post_script_name() }.to_string() != name
+            || unsafe { font.symbolic_traits() }.contains(CTFontSymbolicTraits::ItalicTrait)
+                != italic
+        {
+            return None;
+        }
+        let os2 = unsafe { font.table(kCTFontTableOS2, CTFontTableOptions::NoOptions) }?;
+        if !super::pdf_embedding_allowed(&os2.to_vec()) {
+            return None;
+        }
+        let url = unsafe { font.attribute(kCTFontURLAttribute) }?
+            .downcast::<CFURL>()
+            .ok()?;
+        Some((url.to_file_path()?, name))
+    }
+
+    pub fn pdf_font(
+        window: &WebviewWindow,
+        family: String,
+        weight: u16,
+        italic: bool,
+    ) -> Option<(Vec<u8>, Option<String>)> {
+        use std::io::Read;
+
+        let (path, name) = if let Some(main) = MainThreadMarker::new() {
+            resolve_pdf_font(main, &family, weight, italic)?
+        } else {
+            let (reply, receiver) = mpsc::sync_channel(1);
+            window
+                .run_on_main_thread(move || {
+                    let result = MainThreadMarker::new()
+                        .and_then(|main| resolve_pdf_font(main, &family, weight, italic));
+                    let _ = reply.send(result);
+                })
+                .ok()?;
+            receiver
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .ok()??
+        };
+        let file = std::fs::File::open(path).ok()?;
+        let bytes_limit = u64::from(super::MAX_PDF_FONT_BYTES);
+        let size = file.metadata().ok()?.len();
+        if size > bytes_limit {
+            return None;
+        }
+        let mut bytes = Vec::with_capacity(size as usize);
+        file.take(bytes_limit + 1).read_to_end(&mut bytes).ok()?;
+        if bytes.len() as u64 > bytes_limit {
+            return None;
+        }
+        let face = bytes.starts_with(b"ttcf").then_some(name);
+        Some((bytes, face))
+    }
     pub fn set_markdown_default(window: &WebviewWindow) -> Result<(), String> {
         let (reply, receiver) = mpsc::channel();
         window
@@ -454,7 +615,11 @@ mod windows {
     use super::Layout;
     use windows_sys::Win32::{
         Globalization::{GetLocaleInfoW, LOCALE_SLANGUAGE},
-        Graphics::Gdi::{EnumFontFamiliesExW, GetDC, ReleaseDC, LOGFONTW, TEXTMETRICW},
+        Graphics::Gdi::{
+            CreateCompatibleDC, CreateFontW, DeleteDC, DeleteObject, EnumFontFamiliesExW, GetDC,
+            GetFontData, GetTextFaceW, ReleaseDC, SelectObject, DEFAULT_CHARSET, HDC, LF_FACESIZE,
+            LOGFONTW, OUT_TT_ONLY_PRECIS, TEXTMETRICW,
+        },
         UI::Input::KeyboardAndMouse::{
             ActivateKeyboardLayout, GetKeyboardLayout, GetKeyboardLayoutList, HKL,
             KLF_SETFORPROCESS,
@@ -551,5 +716,131 @@ mod windows {
         names.sort();
         names.dedup();
         names
+    }
+
+    fn get_font_data(dc: HDC, tag: u32, limit: u32) -> Option<Vec<u8>> {
+        let size = unsafe { GetFontData(dc, tag, 0, std::ptr::null_mut(), 0) };
+        if !(1..=limit).contains(&size) {
+            return None;
+        }
+        let mut bytes = vec![0; size as usize];
+        let count = unsafe { GetFontData(dc, tag, 0, bytes.as_mut_ptr().cast(), size) };
+        (count == size).then_some(bytes)
+    }
+
+    fn postscript_name(table: &[u8]) -> Option<String> {
+        let word = |offset| {
+            Some(u16::from_be_bytes(table.get(offset..offset + 2)?.try_into().ok()?) as usize)
+        };
+        let count = word(2)?;
+        let strings = word(4)?;
+        for index in 0..count {
+            let record = 6 + index * 12;
+            if !matches!(word(record)?, 0 | 3) || word(record + 6)? != 6 {
+                continue;
+            }
+            let start = strings + word(record + 10)?;
+            let length = word(record + 8)?;
+            let units = table
+                .get(start..start + length)?
+                .chunks_exact(2)
+                .map(|pair| u16::from_be_bytes([pair[0], pair[1]]));
+            let name = String::from_utf16(&units.collect::<Vec<_>>()).ok()?;
+            if !name.is_empty() {
+                return Some(name);
+            }
+        }
+        None
+    }
+
+    fn read_selected_font(
+        dc: HDC,
+        family: &str,
+        italic: bool,
+    ) -> Option<(Vec<u8>, Option<String>)> {
+        let mut selected = [0u16; LF_FACESIZE as usize];
+        if unsafe { GetTextFaceW(dc, selected.len() as i32, selected.as_mut_ptr()) } <= 0 {
+            return None;
+        }
+        let end = selected.iter().position(|&unit| unit == 0)?;
+        if String::from_utf16(&selected[..end]).ok()?.to_lowercase() != family.to_lowercase() {
+            return None;
+        }
+        let os2 = get_font_data(dc, u32::from_le_bytes(*b"OS/2"), 256)?;
+        if !super::pdf_embedding_allowed(&os2) {
+            return None;
+        }
+        let style = u16::from_be_bytes(os2.get(62..64)?.try_into().ok()?);
+        if (style & 0x201 != 0) != italic {
+            return None;
+        }
+        let bytes = get_font_data(dc, u32::from_le_bytes(*b"ttcf"), super::MAX_PDF_FONT_BYTES)
+            .or_else(|| get_font_data(dc, 0, super::MAX_PDF_FONT_BYTES))?;
+        let name = if bytes.starts_with(b"ttcf") {
+            Some(postscript_name(&get_font_data(
+                dc,
+                u32::from_le_bytes(*b"name"),
+                256 * 1024,
+            )?)?)
+        } else {
+            None
+        };
+        Some((bytes, name))
+    }
+
+    pub fn pdf_font(family: &str, weight: u16, italic: bool) -> Option<(Vec<u8>, Option<String>)> {
+        let name: Vec<u16> = family.encode_utf16().chain([0]).collect();
+        if name.len() > LF_FACESIZE as usize {
+            return None;
+        }
+        unsafe {
+            let dc = CreateCompatibleDC(std::ptr::null_mut());
+            if dc.is_null() {
+                return None;
+            }
+            let font = CreateFontW(
+                -16,
+                0,
+                0,
+                0,
+                i32::from(weight),
+                u32::from(italic),
+                0,
+                0,
+                u32::from(DEFAULT_CHARSET),
+                u32::from(OUT_TT_ONLY_PRECIS),
+                0,
+                0,
+                0,
+                name.as_ptr(),
+            );
+            let result = if font.is_null() {
+                None
+            } else {
+                let previous = SelectObject(dc, font);
+                let result = if previous.is_null() {
+                    None
+                } else {
+                    let data = read_selected_font(dc, family, italic);
+                    SelectObject(dc, previous);
+                    data
+                };
+                DeleteObject(font);
+                result
+            };
+            DeleteDC(dc);
+            result
+        }
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn reads_installed_windows_pdf_faces_without_substituting_the_family() {
+        let (regular, _) =
+            pdf_font("Arial", 400, false).expect("Arial is installed on the Windows runner");
+        let (italic, _) =
+            pdf_font("Arial", 400, true).expect("Arial Italic is installed on the Windows runner");
+        assert_ne!(regular, italic);
+        assert!(pdf_font("NeightPlus missing test font", 400, false).is_none());
     }
 }

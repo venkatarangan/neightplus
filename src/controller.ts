@@ -38,7 +38,6 @@ export class Controller {
   private recoveredName = '';
   private retryAt = 0;
   private retryWait = 2500;
-  private readonly activity: string[] = [];
 
   constructor(private editor: EditorPort, private native: NativePort, private recovery?: RecoveryPort) {}
 
@@ -47,8 +46,6 @@ export class Controller {
   }
 
   get retryDue() { return this.retryAt > 0 && Date.now() >= this.retryAt; }
-
-  get saveActivity(): readonly string[] { return this.activity; }
 
   get dirty() {
     return Boolean(this.recoveredName) || this.editor.text() !== (this.document?.text ?? '');
@@ -149,19 +146,10 @@ export class Controller {
     if (!autoSave || !this.document || (this.document.mixed || this.document.legacy)) return;
     try {
       const saved = await this.native.save(draft.text, false, false, true);
-      if (saved) {
-        this.logActivity('Background save completed');
-        await this.didSave(saved, draft.text);
-      }
+      if (saved) await this.didSave(saved, draft.text);
     } catch (error) {
       this.recordFailure(error);
-      this.logActivity('Background save deferred. Retry scheduled');
     }
-  }
-
-  private logActivity(event: string) {
-    this.activity.push(`${new Date().toISOString()}  ${event}`);
-    if (this.activity.length > 24) this.activity.shift();
   }
 
   private recordFailure(error: unknown) {
@@ -184,7 +172,6 @@ export class Controller {
       this.protectionFailure = '';
     } catch (error) {
       this.protectionFailure = describe(error);
-      this.logActivity('Recovery checkpoint failed');
     }
   }
 
@@ -196,7 +183,6 @@ export class Controller {
       this.protectionFailure = '';
     } catch (error) {
       this.protectionFailure = describe(error);
-      this.logActivity('Clearing the recovery checkpoint failed');
     }
   }
 
@@ -219,19 +205,16 @@ export class Controller {
       saved = await this.native.save(text, saveAs, convert, false, suggested);
     } catch (error) {
       this.recordFailure(error);
-      this.logActivity('Manual save refused');
       await this.writeCheckpoint({ text, name: this.name });
       if (!await this.editor.retrySaveAs(error)) return false;
       try {
         saved = await this.native.save(text, true, convert, false, suggested);
       } catch (retryError) {
         this.recordFailure(retryError);
-        this.logActivity('Save As retry refused');
         throw retryError;
       }
     }
     if (!saved) return false;
-    this.logActivity('Manual save completed');
     await this.didSave(saved, text);
     return true;
   }

@@ -68,3 +68,13 @@ test('Markdown extensions render Tamil table of contents, footnotes, definitions
   assert.match(html, /hljs-keyword/);
   assert.ok(html.includes('&lt;tag&gt;') && !html.includes('<tag>'));
 });
+
+test('Markdown accepts formatting tags and author anchors while escaping active HTML', () => {
+  const html = markdownHtml('[TOC]\n\n# Tamil {#தமிழ் .verse}\n\n[Jump](#தமிழ்) **<em>தமிழ்</em>**<br>H<sub>2</sub>O\n\n'
+    + '<img src="https://example.com/img.png" onerror="test()">\n\n# Raw {onclick="test()"}');
+  assert.match(html, /id="md-தமிழ்" class="md-class-verse"|class="md-class-verse" id="md-தமிழ்"/);
+  assert.match(html, /href="#md-தமிழ்"/);
+  assert.match(html, /<strong><em>தமிழ்<\/em><\/strong><br>/);
+  assert.match(html, /H<sub>2<\/sub>O/);
+  assert.doesNotMatch(html, /<img|<[^>]+ onclick=/);
+});

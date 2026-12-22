@@ -8,6 +8,8 @@ The app reads and writes files you choose or open with it. It stores editor pref
 
 **Help → Debug Info** shows information about the runtime, input sources and settings. File paths are collapsed initially. Copying the report while paths are expanded includes them. Review diagnostics and remove private data before pasting them into a public issue.
 
+The local save activity log holds the latest 100 timestamps and standard save or recovery outcomes. It contains no document text, file names, paths or raw error messages.
+
 ## Network actions
 
 Opening a help or Markdown link starts your default browser. Google or Sorkuvai lookup sends the chosen text to the search service via your browser. **Validate URL** contacts the entered URL. Markdown preview fetches a remote image only when you request it. Each service handles those requests under its own privacy policy.

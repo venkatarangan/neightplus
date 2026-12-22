@@ -1,6 +1,7 @@
 import pdfMake from 'pdfmake/build/pdfmake';
 import type { Content, ContentText, TableCell } from 'pdfmake/interfaces';
 import { markdownTokens, type Heading, type ImageData } from './markdown';
+import { applyPdfFaces, preparePdfFaces, type InstalledPdfFace, type PdfVariant } from './pdf-fonts';
 import regularFont from './fonts/NotoSansTamil-Regular.ttf?inline';
 import boldFont from './fonts/NotoSansTamil-Bold.ttf?inline';
 
@@ -12,6 +13,9 @@ function inlines(tokens: Token[]): Content[] {
   let emphasis = 0;
   let struck = 0;
   let marked = 0;
+  let underlined = 0;
+  let subscript = 0;
+  let superscript = 0;
   let link: string | undefined;
   for (const token of tokens) {
     switch (token.type) {
@@ -23,6 +27,12 @@ function inlines(tokens: Token[]): Content[] {
       case 's_close': struck--; break;
       case 'mark_open': marked++; break;
       case 'mark_close': marked--; break;
+      case 'u_open': underlined++; break;
+      case 'u_close': underlined--; break;
+      case 'sub_open': subscript++; break;
+      case 'sub_close': subscript--; break;
+      case 'sup_open': superscript++; break;
+      case 'sup_close': superscript--; break;
       case 'task_checkbox': content.push(token.content === 'x' ? '[x] ' : '[ ] '); break;
       case 'footnote_ref':
         content.push({ text: `[${Number(token.meta!.id) + 1}]`, sup: true, linkToDestination: `note-${Number(token.meta!.id) + 1}` });
@@ -46,9 +56,12 @@ function inlines(tokens: Token[]): Content[] {
         } else if (link) run.link = link;
         if (bold) run.bold = true;
         if (link) run.color = '#174577';
-        if (emphasis || link) run.decoration = 'underline';
+        if (emphasis) run.italics = true;
+        if (link || underlined > 0) run.decoration = 'underline';
         if (struck) run.decoration = 'lineThrough';
         if (marked) run.background = '#ffeb85';
+        if (subscript > 0) run.sub = true;
+        if (superscript > 0) run.sup = true;
         if (token.type === 'code_inline') run.background = '#eeeeee';
         content.push(run);
         break;
@@ -159,12 +172,45 @@ function formattedMarkdown(text: string, images: Record<string, ImageData>): Con
   return paragraphs();
 }
 
+async function pdfImages(images: Record<string, ImageData>) {
+  const compatible: Record<string, ImageData> = Object.create(null);
+  for (const [address, image] of Object.entries(images)) {
+    if (/^image\/(png|jpeg)$/.test(image.mime)) {
+      compatible[address] = image;
+      continue;
+    }
+    if (!/^image\/(gif|webp)$/.test(image.mime)) continue;
+    try {
+      const blob = new Blob([Uint8Array.from(atob(image.encoded), unit => unit.charCodeAt(0))], { type: image.mime });
+      const bitmap = await createImageBitmap(blob);
+      try {
+        const scale = Math.min(1, 1840 / bitmap.width, 2040 / bitmap.height);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const drawing = canvas.getContext('2d');
+        if (!drawing) continue;
+        drawing.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        const png = canvas.toDataURL('image/png');
+        if (png.startsWith('data:image/png;base64,')) {
+          compatible[address] = { mime: 'image/png', encoded: png.slice(png.indexOf(',') + 1) };
+        }
+      } finally { bitmap.close(); }
+    } catch { /* An undecodable image retains its alt text. */ }
+  }
+  return compatible;
+}
+
 export async function createPdf(
   text: string, markdown: boolean, title: string, size: number, spacing: number, images: Record<string, ImageData> = {},
-): Promise<Uint8Array> {
+  typography?: { faces: Partial<Record<PdfVariant, InstalledPdfFace>>; italic: boolean },
+) {
+  const exportImages = markdown ? await pdfImages(images) : {};
+  const system = preparePdfFaces(typography?.faces ?? {});
   pdfMake.addVirtualFileSystem({
     'NotoSansTamil-Regular.ttf': regularFont.slice(regularFont.indexOf(',') + 1),
     'NotoSansTamil-Bold.ttf': boldFont.slice(boldFont.indexOf(',') + 1),
+    ...system.files,
   });
   pdfMake.addFonts({
     NotoTamil: {
@@ -173,14 +219,32 @@ export async function createPdf(
       italics: 'NotoSansTamil-Regular.ttf',
       bolditalics: 'NotoSansTamil-Bold.ttf',
     },
+    ...system.fonts,
   });
-  const content: Content[] = markdown ? formattedMarkdown(text, images) : [{ text: title, bold: true, margin: [0, 0, 0, 12] }, { text }];
-  const pdf = pdfMake.createPdf({
-    info: { title },
-    pageSize: 'A4',
-    pageMargins: 51,
-    defaultStyle: { font: 'NotoTamil', fontSize: Math.min(size, 22), lineHeight: spacing / 1.25 },
-    content: content.length ? content : [{ text: '' }],
-  });
-  return pdf.getBuffer();
+
+  async function render(useInstalled: boolean) {
+    const content: Content[] = markdown ? formattedMarkdown(text, exportImages) : [{ text: title, bold: true, margin: [0, 0, 0, 12] }, { text }];
+    const styled = useInstalled ? applyPdfFaces(content, system.faces, { bold: false, italics: typography?.italic ?? false }) : { content, substituted: Boolean(typography) };
+    const pdf = pdfMake.createPdf({
+      info: { title },
+      version: '1.5',
+      pageSize: 'A4',
+      pageMargins: 51,
+      defaultStyle: { font: 'NotoTamil', fontSize: Math.min(size, 22), lineHeight: spacing / 1.25, italics: typography?.italic ?? false },
+      footer: (page, pages) => ({ text: `${page} / ${pages}`, alignment: 'right', font: 'NotoTamil', fontSize: 9, bold: false, italics: false, margin: [0, 10, 51, 0] }),
+      content: styled.content.length ? styled.content : [{ text: '' }],
+    });
+    return { bytes: await pdf.getBuffer(), substituted: styled.substituted };
+  }
+
+  try {
+    if (system.faces.size) {
+      try { return await render(true); }
+      catch { /* Some platform fonts cannot be subsetted by PDFKit. */ }
+    }
+    return await render(false);
+  } finally {
+    pdfMake.addVirtualFileSystem(Object.fromEntries(Object.keys(system.files).map(name => [name, ''])));
+    pdfMake.clearFonts();
+  }
 }

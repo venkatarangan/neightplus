@@ -27,6 +27,7 @@
     "allow-keyboard-layouts",
     "allow-switch-layout",
     "allow-fonts",
+    "allow-pdf-font",
     "allow-debug-info",
     "allow-show-debug-path",
     "allow-new-window",
