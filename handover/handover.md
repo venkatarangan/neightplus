@@ -6,6 +6,8 @@ Keep only the latest local build. Review the recent code changes with Sol. Rewri
 
 Continue with a Windows standalone-only distribution that uses the installed WebView2 Runtime. Expand the architecture description and project site, including appropriate acknowledgments and more screenshots. Add distraction-free fullscreen with edge-revealed controls, group the context and toolbar menus, move writing modes and their presets to View, and update the About screen with the requested credits and disclaimer.
 
+Prepare a Microsoft Store MSIX and listing metadata that identifies NeightPlus as a sister implementation of Neight and explains the choice between them. Add macOS Codex instructions for an Apple App Store build. Store submission and signing require the real identities and credentials from the respective developer accounts.
+
 This handover contains project information only. Update its status as the work proceeds.
 
 ## Work from this session
@@ -19,10 +21,12 @@ This handover contains project information only. Update its status as the work p
 - The latest Windows standalone executable is under the NeightPlus-Windows-preview folder. Browser smoke checks, 64 JavaScript tests, 19 Rust tests and Windows cross-compilation passed. macOS modules were cross-checked, but the full macOS app was not built in this environment.
 - The README, site and guides were shortened and updated for a standalone application. New writing and Markdown screenshots use the supplied reference text. A new social preview is in the site assets.
 - Added fullscreen with platform shortcuts and edge-revealed controls, grouped editor and toolbar menus, moved writing modes to View, and updated About and the site acknowledgments. Fullscreen still needs a native desktop check, particularly on macOS.
+- Prepared a Microsoft Store listing in `store/microsoft-store-listing.md`, an MSIX manifest and build script in `packaging/msix/`, and a local draft MSIX. The draft uses a fictitious identity. Rebuild with the real Partner Center identity and test on Windows before submission.
+- The Mac App Store build and signing instructions are in `handover/macos-app-store.md`. No Apple credentials or submission have been prepared.
 
 ## Publishing
 
-Version 0.4.3 is being prepared as the latest Windows standalone release. The public macOS 0.4.1 download predates these changes. Check the branch, generated assets, documentation links, and release status when continuing work. A source-code push does not itself publish new application binaries. Future Windows releases should publish only the standalone executable and its license notices.
+Version 0.4.3 is the latest published Windows standalone release. Its Windows CI build passed. The public macOS 0.4.1 download predates these changes. Check the branch, generated assets, documentation links, and release status when continuing work. Future Windows releases should publish only the standalone executable and its license notices.
 
 ## User preferences
 
