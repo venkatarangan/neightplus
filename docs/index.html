@@ -21,6 +21,8 @@
     <nav aria-label="Project links">
       <a href="#download">Download</a>
       <a href="#features">Features</a>
+      <a href="#story">Our story</a>
+      <a href="#thanks">Thanks</a>
       <a href="https://github.com/venkatarangan/neightplus">GitHub</a>
     </nav>
   </header>
@@ -32,15 +34,14 @@
           <p class="subtitle">Notepad, reimagined.</p>
           <p>A lightweight desktop editor for writing in Tamil and English on Windows and macOS.</p>
           <div class="actions" id="download">
-            <a class="button" href="https://github.com/venkatarangan/neightplus/releases/download/v0.4.1/NeightPlus_0.4.1_x64-setup.exe">Windows x64 Setup 0.4.1</a>
-            <a class="button" href="https://github.com/venkatarangan/neightplus/releases/download/v0.4.2/NeightPlus_0.4.2_x64.exe">Windows standalone EXE</a>
+            <a class="button" href="https://github.com/venkatarangan/neightplus/releases/download/v0.4.3/NeightPlus_0.4.3_x64.exe">Windows standalone EXE</a>
             <a class="button" href="https://github.com/venkatarangan/neightplus/releases/download/v0.4.1/NeightPlus_0.4.1_macos_arm64.zip">macOS Apple Silicon 0.4.1</a>
           </div>
-          <p class="install-note">The standalone Windows download is version 0.4.2 and uses an installed WebView2 Runtime. Windows Setup and the macOS download are version 0.4.1 and have the earlier interface.</p>
+          <p class="install-note">Windows version 0.4.3 uses the installed WebView2 Runtime. The macOS 0.4.1 download has the earlier interface. Both downloads are unsigned.</p>
           <a href="https://github.com/venkatarangan/neightplus#build-on-windows">Build from source</a>
         </div>
         <figure>
-          <img src="assets/editor-writing.png" alt="NeightPlus editing a Tamil and English document.">
+          <a href="assets/editor-writing.png"><img src="assets/editor-writing.png" alt="NeightPlus editing a Tamil and English document."></a>
         </figure>
       </div>
     </section>
@@ -54,10 +55,54 @@
       <div class="features">
         <h3>Tamil and English in one document</h3>
         <p>Configure two input sources and switch between them with a double tap of Control.</p>
-        <h3>Writer and Techie modes</h3>
-        <p>Choose a quieter writing space or show line numbers, counters and technical editing tools.</p>
+        <h3>Make space to write</h3>
+        <p>Choose Writer or Techie mode from View, or enter fullscreen to focus on the page. Controls appear when you move the pointer to the top or bottom edge.</p>
         <h3>Markdown and PDF</h3>
         <p>Preview Markdown alongside your text and export a searchable PDF with Tamil type.</p>
+      </div>
+    </section>
+    <section class="showcase" aria-labelledby="showcase-title">
+      <div class="wrap">
+        <div class="section-heading">
+          <h2 id="showcase-title">From first thought to finished page</h2>
+          <p>Write in plain text or Markdown, review beside your draft and export a searchable PDF.</p>
+        </div>
+        <div class="screenshots">
+          <figure class="screenshot-wide">
+            <a href="assets/editor-markdown.png"><img src="assets/editor-markdown.png" alt="NeightPlus showing a Tamil and English Markdown draft beside its preview" loading="lazy"></a>
+            <figcaption><strong>Markdown, side by side.</strong> Format a draft and see the result as you write.</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/editor-shortcuts.png"><img src="assets/editor-shortcuts.png" alt="NeightPlus keyboard shortcuts grouped by menu" loading="lazy"></a>
+            <figcaption><strong>Shortcuts at hand.</strong> Find commands in a platform-aware guide.</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/editor-about.png"><img src="assets/editor-about.png" alt="About NeightPlus dialog" loading="lazy"></a>
+            <figcaption><strong>A small app for writing.</strong> Built for Tamil and English.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+    <section class="wrap story" id="story">
+      <div>
+        <h2>Why I wrote it</h2>
+        <p>I started Neight after running into Tamil text rendering and editing issues in the newer Windows Notepad. Other editors were either too heavy, too cluttered, or simply not suited to quick bilingual writing.</p>
+        <p>The goal was simple: make a small, dependable editor that feels close to Notepad, but works better for the way I actually write.</p>
+        <p>NeightPlus continues that idea with modern web tools. It uses the platform WebView for Unicode shaping and text input, with Tauri and Rust for desktop integration.</p>
+      </div>
+      <div class="story-aside">
+        <h3>Built for everyday writing</h3>
+        <p>Draft a column, a short story or a note in Tamil and English. Switch input sources, track words and reading time, and keep recovery available as you work.</p>
+        <a href="https://github.com/venkatarangan/neightplus#write">Explore the writing tools</a>
+      </div>
+    </section>
+    <section class="thanks" id="thanks">
+      <div class="wrap">
+        <h2>With thanks</h2>
+        <div class="thanks-grid">
+          <div><h3>Pa. Raghavan</h3><p>The editor of <a href="https://madraspaper.com">MadrasPaper.com</a> sparked Neight through his long search for a distraction-free writing app on macOS.</p></div>
+          <div><h3>Muthu Nedumaran</h3><p>Warm thanks to Muthu of <a href="https://murasu.com">Murasu.com</a> for his encouragement and support, and for the long history of Tamil computing work by the Murasu community.</p></div>
+        </div>
       </div>
     </section>
   </main>

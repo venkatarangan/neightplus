@@ -2,6 +2,12 @@
 
 NeightPlus uses Tauri and Rust for desktop integration, with a TypeScript editor in WebView2 on Windows and WKWebView on macOS. See the [README](README.md) for platform prerequisites and production builds.
 
+## Architecture
+
+The writing surface is a native WebView textarea. The WebView handles text input, shaping, selection and undo, while TypeScript manages the editor, Markdown preview, shortcuts and preferences. Large-document statistics run in a Web Worker.
+
+Tauri commands connect the interface to Rust for native menus, file dialogs, file access, recovery, input sources, PDF fonts and system sharing. The document controller coordinates foreground saves, background saves and recovery. File writes stage a replacement and check the saved baseline before replacing a document. Application settings and recovery are stored locally.
+
 ## Run and test
 
 ```sh

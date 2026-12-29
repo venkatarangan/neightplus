@@ -127,9 +127,9 @@
   </footer>
   <dialog id="shortcuts" aria-labelledby="shortcuts-title">
     <form method="dialog">
-      <h1 id="shortcuts-title">Keyboard shortcuts</h1>
+      <h1 id="shortcuts-title" tabindex="-1" autofocus>Keyboard shortcuts</h1>
       <div id="bindings"></div>
-      <div class="choices"><button autofocus>Done</button></div>
+      <div class="choices"><button>Done</button></div>
     </form>
   </dialog>
   <dialog id="prompt" aria-labelledby="prompt-title" aria-describedby="prompt-body">
@@ -158,12 +158,13 @@
     <form method="dialog">
       <header class="about-heading">
         <img id="about-icon" width="64" height="64" alt="">
-        <div><h1 id="about-title">About NeightPlus</h1><p id="about-version"></p></div>
+        <div><h1 id="about-title">About NeightPlus</h1><p id="about-version"></p><p class="about-pronunciation">Pronounced as N 8 + · Handcrafted with AI</p></div>
       </header>
       <p class="about-byline">Write into the night.</p>
-      <p>A desktop editor for Tamil and English. NeightPlus aims for feature parity with Neight v2026.089, a Python and Qt 6 app built with PySide6.</p>
       <p>NeightPlus is a lightweight text editor for writing in Tamil and English. It supports mixed-language drafts, Markdown and a distraction-free writing experience.</p>
       <p>Built with Tauri 2, Rust and TypeScript, with HTML and CSS in the system WebView.</p>
+      <p>Brewed at <button type="button" id="about-website" class="about-website">venkatarangan.com</button> with ChatGPT GPT Astra and Madras Filter coffee.</p>
+      <p class="about-disclaimer">Provided AS IS. No warranty of performance, accuracy, or fitness for a particular purpose.</p>
       <nav aria-label="Project information">
         <button type="button" data-project-link="">GitHub</button>
         <button type="button" data-project-link="/blob/main/README.md">README</button>

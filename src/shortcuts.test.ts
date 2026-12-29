@@ -61,3 +61,13 @@ test('leave native text edits and alternate modifiers alone', () => {
   assert.equal(shortcut({ ...ctrl, ctrlKey: false, shiftKey: true, key: 'F3' }, false), 'findPrevious');
   assert.equal(shortcut({ ...ctrl, key: '+', shiftKey: true }, false), 'zoomIn');
 });
+
+test('full screen uses the browser shortcut for each desktop platform', () => {
+  assert.equal(shortcutLabel('fullscreen', false), 'F11');
+  assert.equal(shortcutLabel('fullscreen', true), 'Ctrl+Cmd+F');
+  assert.equal(shortcut({ ...ctrl, key: 'F11', code: 'F11', ctrlKey: false }, false), 'fullscreen');
+  assert.equal(shortcut({ ...ctrl, key: 'F11', code: 'F11', ctrlKey: false }, true), undefined);
+  assert.equal(shortcut({ ...ctrl, key: 'f', code: 'KeyF', metaKey: true }, true), 'fullscreen');
+  assert.equal(shortcut({ ...ctrl, key: 'க', code: 'KeyF', metaKey: true }, true), 'fullscreen');
+  assert.equal(shortcut({ ...ctrl, key: 'f', code: 'KeyF', metaKey: true }, false), undefined);
+});

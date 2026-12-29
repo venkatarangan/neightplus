@@ -119,6 +119,12 @@ const STATUS: &[Entry] = &[
     C("statusColumn", "Cursor Column", ""),
 ];
 const VIEW: &[Entry] = &[
+    A("writer", "Writer (சொல்வெளி) Mode", ""),
+    A("techie", "Techie (நுட்பர்) Mode", ""),
+    G("Save Current Settings to", MODES),
+    D,
+    A("fullscreen", "Full Screen", ""),
+    D,
     G("Line Spacing", SPACING),
     G("Margins", MARGINS),
     D,
@@ -145,8 +151,6 @@ const SETTINGS: &[Entry] = &[
     C("resume", "Continue where you left off", ""),
     D,
     A("appearance", "Appearance…", ""),
-    G("Save Current Settings to", MODES),
-    D,
     A("language", "Language Switch…", ""),
     #[cfg(target_os = "macos")]
     A("writingFolder", "Writing Folders…", ""),
@@ -154,9 +158,6 @@ const SETTINGS: &[Entry] = &[
     G("Auto-Save Interval", AUTOSAVE),
 ];
 const HELP: &[Entry] = &[
-    A("writer", "Writer (சொல்வெளி) Mode", ""),
-    A("techie", "Techie (நுட்பர்) Mode", ""),
-    D,
     A("shortcuts", "Keyboard Shortcuts…", ""),
     A("debug", "Debug Info", ""),
     D,

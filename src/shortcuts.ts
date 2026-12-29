@@ -29,6 +29,7 @@ export const bindings = [
   ['zoomIn', 'Increase type size', '+'],
   ['zoomOut', 'Decrease type size', '-'],
   ['zoomReset', 'Reset type size', '0'],
+  ['fullscreen', 'Full screen', 'F11'],
   ['layout1', 'First keyboard layout', ','],
   ['layout2', 'Second keyboard layout', '.'],
   ['shortcuts', 'Keyboard shortcuts', '/'],
@@ -37,6 +38,7 @@ export const bindings = [
 const bare = (key: string) => /\bF[35]$/.test(key);
 const commands = new Map(bindings.map(([action, , key]) => [key, action]));
 export function shortcutLabel(action: string, mac: boolean) {
+  if (action === 'fullscreen') return mac ? 'Ctrl+Cmd+F' : 'F11';
   const key = bindings.find(([id]) => id === action)?.[2];
   if (!key) return '';
   if (bare(key)) return key;
@@ -45,6 +47,9 @@ export function shortcutLabel(action: string, mac: boolean) {
 
 type Key = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>;
 export function shortcut(event: Key, mac: boolean): string | undefined {
+  if (mac && event.ctrlKey && event.metaKey && !event.altKey && !event.shiftKey
+      && (event.key.toLowerCase() === 'f' || (!/^[\x20-\x7e]$/.test(event.key) && event.code === 'KeyF'))) return 'fullscreen';
+  if (!mac && event.key === 'F11' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) return 'fullscreen';
   if (event.altKey || (event.ctrlKey && event.metaKey)) return;
   if (!event.ctrlKey && !event.metaKey) {
     if (event.key === 'Insert' && event.shiftKey) return 'plainPaste';

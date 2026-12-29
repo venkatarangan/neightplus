@@ -1,6 +1,6 @@
 {
   "productName": "NeightPlus",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "identifier": "io.github.venkatarangan.neightplus",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -40,11 +40,6 @@
     ],
     "macOS": {
       "minimumSystemVersion": "15.0"
-    },
-    "windows": {
-      "webviewInstallMode": {
-        "type": "offlineInstaller"
-      }
     },
     "fileAssociations": [
       {

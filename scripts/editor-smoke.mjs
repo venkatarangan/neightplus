@@ -10,6 +10,7 @@ try {
   assert(address && typeof address !== 'string');
   const url = `http://127.0.0.1:${address.port}/`;
   const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
+  const fullscreenKey = process.platform === 'darwin' ? 'Control+Meta+f' : 'F11';
   const launch = process.env.CHROMIUM_PATH
     ? { executablePath: process.env.CHROMIUM_PATH }
     : { channel: process.platform === 'win32' ? 'msedge' : 'chrome' };
@@ -21,11 +22,16 @@ try {
     let callback = 0;
     window.calls = [];
     window.files = [];
+    window.fullscreenState = false;
     window.__TAURI_INTERNALS__ = {
       transformCallback() { return ++callback; }, unregisterCallback() {},
       async invoke(command, args) {
         window.calls.push({ command, args });
         if (command === 'plugin:event|listen') return 1;
+        if (command === 'fullscreen') {
+          if (typeof args?.enabled === 'boolean') window.fullscreenState = args.enabled;
+          return window.fullscreenState;
+        }
         if (command === 'pick') return window.files.shift() ?? null;
         if (command === 'save') return { id: 1, name: 'notes.md', text: args.request.text, mixed: false };
         if (command === 'rename_document') {
@@ -40,6 +46,35 @@ try {
   const editor = page.locator('#editor');
   await editor.waitFor({ state: 'visible' });
   await page.waitForFunction(() => window.calls.some(call => call.command === 'editor_ready'));
+  await editor.fill('தமிழ் in fullscreen');
+  await page.keyboard.press(`${mod}+Shift+l`);
+  await page.locator('#gutter').waitFor({ state: 'visible' });
+  await page.keyboard.press(`${mod}+f`);
+  assert.equal(await page.locator('#find-panel').isVisible(), true);
+  await page.keyboard.press(fullscreenKey);
+  await page.waitForFunction(() => document.body.hasAttribute('data-fullscreen'));
+  assert.equal(await page.locator('#find-panel').isHidden(), true);
+  assert.equal(await page.locator('.toolbar').isVisible(), false);
+  assert.equal(await page.locator('footer').isVisible(), false);
+  assert.equal(await page.locator('#gutter').isVisible(), false);
+  assert.equal(await editor.inputValue(), 'தமிழ் in fullscreen');
+  await page.mouse.move(300, 2);
+  await page.locator('.toolbar').waitFor({ state: 'visible' });
+  await page.waitForFunction(() => window.calls.some(call => call.command === 'fullscreen' && call.args.menu === true));
+  await page.waitForFunction(() => !document.body.hasAttribute('data-fullscreen-top'), null, { timeout: 5000 });
+  const viewport = page.viewportSize();
+  await page.mouse.move(300, viewport.height - 2);
+  await page.locator('footer').waitFor({ state: 'visible' });
+  await page.waitForFunction(() => !document.body.hasAttribute('data-fullscreen-bottom'), null, { timeout: 5000 });
+  await editor.focus();
+  await page.keyboard.press(fullscreenKey);
+  await page.waitForFunction(() => !document.body.hasAttribute('data-fullscreen'));
+  assert.equal(await page.locator('.toolbar').isVisible(), true);
+  assert.equal(await page.locator('footer').isVisible(), true);
+  assert.equal(await page.locator('#gutter').isVisible(), true);
+  await editor.focus();
+  await page.keyboard.press(`${mod}+Shift+l`);
+  await editor.fill('');
   await page.locator('#filename').evaluate(element => { element.textContent = 'தமிழ்'.repeat(25) + '.txt'; });
   const filenameWidth = await page.locator('#filename').evaluate(element => element.getBoundingClientRect().width);
   assert(filenameWidth > 300 && filenameWidth <= 640, 'long Unicode filename can use up to half the window');
@@ -117,6 +152,7 @@ try {
   await editor.evaluate(e => e.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: !navigator.platform.includes('Mac'), metaKey: navigator.platform.includes('Mac'), isComposing: true, bubbles: true, cancelable: true })));
   assert.equal((await calls('save')).length, 2, 'IME composition must not save');
   await page.locator('[data-action="shortcuts"]').click();
+  assert.equal(await page.locator('#shortcuts').evaluate(dialog => dialog.scrollTop), 0);
   await page.keyboard.press(`${mod}+s`);
   assert.equal((await calls('save')).length, 2, 'modal dialog must block save');
   const closed = page.evaluate(() => new Promise(resolve => document.querySelector('#shortcuts').addEventListener('close', resolve, { once: true })));
@@ -124,6 +160,7 @@ try {
   await closed;
   await editor.focus();
   await page.locator('#more').click();
+  assert.deepEqual(await page.locator('#more-actions .popover-heading').allTextContents(), ['File', 'Edit', 'Format', 'Settings', 'Help']);
   await page.keyboard.press('ArrowDown');
   assert.equal(await page.locator('#more-actions [role=menuitem]').nth(1).evaluate(e => e === document.activeElement), true);
   await page.keyboard.press('Escape');
@@ -166,10 +203,15 @@ try {
     await platformPage.addInitScript(platform => {
       Object.defineProperty(navigator, 'platform', { value: platform });
       window.saves = [];
+      window.fullscreenState = false;
       window.__TAURI_INTERNALS__ = {
         transformCallback() { return 1; }, unregisterCallback() {},
         async invoke(command, args) {
           if (command === 'save') window.saves.push(args.request.text);
+          if (command === 'fullscreen') {
+            if (typeof args?.enabled === 'boolean') window.fullscreenState = args.enabled;
+            return window.fullscreenState;
+          }
           return command === 'plugin:event|listen' ? 1 : null;
         },
       };
@@ -187,6 +229,12 @@ try {
     assert.equal(await keys(/^Save(?:Cmd|Ctrl)\+S$/), `${modifier}+S`, `${platform} save shortcut label`);
     assert.equal(await keys('Collapse blank lines'), `${modifier}+Shift+C`);
     assert.equal(await keys('Insert blank lines'), `${modifier}+Shift+Enter`);
+    assert.equal(await keys('Full screen'), platform === 'MacIntel' ? 'Ctrl+Cmd+F' : 'F11');
+    const fullscreenShortcut = platform === 'MacIntel' ? 'Control+Meta+f' : 'F11';
+    await platformPage.keyboard.press(fullscreenShortcut);
+    await platformPage.waitForFunction(() => document.body.hasAttribute('data-fullscreen'));
+    await platformPage.keyboard.press(fullscreenShortcut);
+    await platformPage.waitForFunction(() => !document.body.hasAttribute('data-fullscreen'));
     await platformPage.close();
   }
   const sharePage = await browser.newPage();
@@ -205,6 +253,7 @@ try {
   const share = async () => {
     await sharePage.locator('#gutter').click({ button: 'right' });
     assert.equal(await sharePage.locator('#context-actions [role=menuitem]').first().textContent(), 'Share…');
+    assert.deepEqual(await sharePage.locator('#context-actions .popover-heading').allTextContents(), ['Edit', 'Search']);
     await sharePage.locator('#context-actions').getByRole('menuitem', { name: 'Share…', exact: true }).click();
   };
   await shareEditor.fill('a'.repeat(50000));

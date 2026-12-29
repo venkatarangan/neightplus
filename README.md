@@ -8,8 +8,7 @@ NeightPlus makes bilingual writing comfortable with a clean editor, Markdown pre
 
 ## Get NeightPlus
 
-- [Windows 11 x64 standalone, 0.4.2](https://github.com/venkatarangan/neightplus/releases/download/v0.4.2/NeightPlus_0.4.2_x64.exe) uses the installed WebView2 Runtime.
-- [Windows 11 x64 Setup, 0.4.1](https://github.com/venkatarangan/neightplus/releases/download/v0.4.1/NeightPlus_0.4.1_x64-setup.exe) includes the WebView2 installer.
+- [Windows 11 x64 standalone, 0.4.3](https://github.com/venkatarangan/neightplus/releases/download/v0.4.3/NeightPlus_0.4.3_x64.exe) uses the installed WebView2 Runtime.
 - [macOS 15+ Apple Silicon, 0.4.1](https://github.com/venkatarangan/neightplus/releases/download/v0.4.1/NeightPlus_0.4.1_macos_arm64.zip) opens as an app after unzipping.
 
 The downloads are unsigned. Version 0.4.1 contains the earlier interface. See [releases](https://github.com/venkatarangan/neightplus/releases) for download details and license notices.
@@ -17,11 +16,18 @@ The downloads are unsigned. Version 0.4.1 contains the earlier interface. See [r
 ## Write
 
 - Open and save `.txt`, `.md` and `.markdown` documents. Click the filename to rename a file or switch between text and Markdown.
-- Preview Markdown beside your writing, format text and export searchable PDFs. [See the Markdown view](docs/assets/editor-markdown.png).
+- Preview Markdown beside your writing, format text and export searchable PDFs.
 - Use Tamil and English input sources, find and replace, word counts, reading time, fonts and writing modes.
 - Configure autosave and recovery. Right-click the editor or gutter to share the entire document as text, up to 50 KB.
+- Choose Writer or Techie mode from **View**. Press **F11** on Windows or **Ctrl+Cmd+F** on macOS for a distraction-free fullscreen view. Move the pointer to the top or bottom edge to reveal controls.
 
 Press **Ctrl+/** on Windows or **Cmd+/** on macOS for the shortcut guide. Input-source shortcuts use Control on both platforms.
+
+![NeightPlus Markdown editing and preview](docs/assets/editor-markdown.png)
+
+| Keyboard shortcuts | About NeightPlus |
+| --- | --- |
+| ![Keyboard shortcuts grouped by menu](docs/assets/editor-shortcuts.png) | ![About NeightPlus](docs/assets/editor-about.png) |
 
 ## Why I wrote it
 
@@ -30,6 +36,10 @@ I started Neight after running into Tamil text rendering and editing issues in t
 The goal was simple: make a small, dependable editor that feels close to Notepad, but works better for the way I actually write.
 
 NeightPlus continues that idea with modern web tools. Its editor uses the platform WebView's Unicode shaping and text input alongside a Tauri desktop shell, offering another foundation for Tamil and English writing.
+
+## Thanks
+
+Pa. Raghavan, editor of [MadrasPaper.com](https://madraspaper.com), sparked the idea for Neight through his search for a distraction-free writing app on macOS. Thanks to Muthu Nedumaran of [Murasu.com](https://murasu.com) for his encouragement and support.
 
 ## Build on Windows
 
@@ -40,10 +50,10 @@ git clone https://github.com/venkatarangan/neightplus.git
 cd neightplus
 rustup target add x86_64-pc-windows-msvc
 npm ci
-npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis
+npm run tauri build -- --target x86_64-pc-windows-msvc --no-bundle
 ```
 
-The executable is in `src-tauri/target/x86_64-pc-windows-msvc/release/` and Setup is in its `bundle/nsis/` folder.
+The standalone executable is in `src-tauri/target/x86_64-pc-windows-msvc/release/`.
 
 ## Build on macOS
 

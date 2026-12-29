@@ -1,4 +1,4 @@
-name: Attach Windows test builds
+name: Attach Windows standalone build
 
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       tag:
-        description: Existing test release tag
+        description: Existing release tag
         required: true
         type: string
 
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Check that the Windows build matches the prerelease
+      - name: Verify the release and attach the standalone executable
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -37,46 +37,19 @@ jobs:
           $sha = gh api "repos/$repo/git/ref/tags/$tag" --jq .object.sha
           $release = gh api "repos/$repo/releases/tags/$tag" | ConvertFrom-Json
           $run = gh api "repos/$repo/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
-          if (!$release.prerelease -or $run.path -ne '.github/workflows/windows.yml' -or
-              $run.head_branch -ne 'main' -or $run.event -ne 'push' -or
-              $run.conclusion -ne 'success' -or $run.head_sha -ne $sha) {
+          if ($run.path -ne '.github/workflows/windows.yml' -or $run.head_branch -ne 'main' -or
+              $run.event -ne 'push' -or $run.conclusion -ne 'success' -or $run.head_sha -ne $sha) {
             throw 'The release needs a successful main-branch Windows build of its exact source commit'
           }
-      - name: Verify and attach both Windows executables
-        shell: pwsh
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $repo = $env:GITHUB_REPOSITORY
-          $tag = $env:RELEASE_TAG
-          $version = $tag.Substring(1)
           $stage = Join-Path $env:RUNNER_TEMP 'neightplus-release-assets'
-          $installer = Join-Path $stage "NeightPlus_${version}_x64-setup.exe"
-          $standalone = Join-Path $stage "NeightPlus_${version}_x64.exe"
-          $names = (gh api "repos/$repo/actions/runs/$env:BUILD_RUN/artifacts" | ConvertFrom-Json).artifacts.name
-          if ($names -contains 'neightplus-windows-x64-test-builds') {
-            gh run download $env:BUILD_RUN --repo $repo --name neightplus-windows-x64-test-builds --dir $stage
+          gh run download $env:BUILD_RUN --repo $repo --name neightplus-windows-x64-standalone --dir $stage
+          $standalone = Join-Path $stage "NeightPlus_$($tag.Substring(1))_x64.exe"
+          ./.github/scripts/smoke-windows.ps1 -Executable $standalone
+          $hash = (Get-FileHash -LiteralPath $standalone).Hash.ToLowerInvariant()
+          $existing = $release.assets | Where-Object name -CEQ (Split-Path $standalone -Leaf)
+          if ($existing) {
+            if ($existing.digest -ne "sha256:$hash") { throw 'The existing standalone executable differs.' }
           } else {
-            # 0.4.1 was built before the workflow began staging the two EXEs separately.
-            gh run download $env:BUILD_RUN --repo $repo --name neightplus-windows-x64-test-installer --dir $stage
-            $destination = Join-Path $env:RUNNER_TEMP 'NeightPlusReleaseSource'
-            $result = Start-Process $installer -ArgumentList "/S /D=$destination" -Wait -PassThru
-            if ($result.ExitCode -ne 0) { throw "Setup exited with $($result.ExitCode)" }
-            Copy-Item (Join-Path $destination 'neightplus.exe') $standalone
+            gh release upload $tag $standalone --repo $repo
           }
-
-          $testDir = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'NeightPlusStandaloneTest')
-          Copy-Item $standalone $testDir.FullName
-          ./.github/scripts/smoke-windows.ps1 -Executable (Join-Path $testDir.FullName (Split-Path $standalone -Leaf))
-
-          $release = gh api "repos/$repo/releases/tags/$tag" | ConvertFrom-Json
-          foreach ($asset in @($installer, $standalone)) {
-            $name = Split-Path $asset -Leaf
-            $hash = (Get-FileHash -LiteralPath $asset).Hash.ToLowerInvariant()
-            $existing = $release.assets | Where-Object name -CEQ $name
-            if ($existing) {
-              if ($existing.digest -ne "sha256:$hash") { throw "The existing asset differs: $name" }
-            } else {
-              gh release upload $tag $asset --repo $repo
-            }
-            ('`{0}` · `{1}`' -f $name, $hash) >> $env:GITHUB_STEP_SUMMARY
-          }
+          ('`{0}` · `{1}`' -f (Split-Path $standalone -Leaf), $hash) >> $env:GITHUB_STEP_SUMMARY

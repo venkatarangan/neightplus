@@ -23,6 +23,54 @@ pub fn menu_sync(
         .map_err(|error| error.to_string())
 }
 
+#[tauri::command]
+pub fn fullscreen(
+    window: WebviewWindow,
+    enabled: Option<bool>,
+    menu: Option<bool>,
+) -> Result<bool, String> {
+    local(&window)?;
+    if let Some(enabled) = enabled {
+        #[cfg(not(target_os = "macos"))]
+        if enabled {
+            window.hide_menu().map_err(|error| error.to_string())?;
+        }
+        if let Err(error) = window.set_fullscreen(enabled) {
+            #[cfg(not(target_os = "macos"))]
+            if enabled {
+                let _ = window.show_menu();
+            }
+            return Err(error.to_string());
+        }
+        #[cfg(not(target_os = "macos"))]
+        if !enabled {
+            window.show_menu().map_err(|error| error.to_string())?;
+        }
+        return Ok(enabled);
+    }
+    let active = window.is_fullscreen().map_err(|error| error.to_string())?;
+    #[cfg(not(target_os = "macos"))]
+    {
+        let show = if active { menu } else { Some(true) };
+        if let Some(show) = show {
+            let visible = window
+                .is_menu_visible()
+                .map_err(|error| error.to_string())?;
+            if show != visible {
+                if show {
+                    window.show_menu()
+                } else {
+                    window.hide_menu()
+                }
+                .map_err(|error| error.to_string())?;
+            }
+        }
+    }
+    #[cfg(target_os = "macos")]
+    let _ = menu;
+    Ok(active)
+}
+
 #[derive(Serialize)]
 pub struct Keyboards {
     available: Vec<Layout>,

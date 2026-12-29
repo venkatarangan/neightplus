@@ -4,6 +4,8 @@
 
 Keep only the latest local build. Review the recent code changes with Sol. Rewrite the README, documentation and user guides as concise, standalone NeightPlus materials, acknowledging Neight near the top. Explain the origin and the move to a web framework and WebView for Unicode and text shaping. Generate a social preview. Capture screenshots using the text in the reference Neight screenshot, changing the app name to NeightPlus. Commit and publish the work.
 
+Continue with a Windows standalone-only distribution that uses the installed WebView2 Runtime. Expand the architecture description and project site, including appropriate acknowledgments and more screenshots. Add distraction-free fullscreen with edge-revealed controls, group the context and toolbar menus, move writing modes and their presets to View, and update the About screen with the requested credits and disclaimer.
+
 This handover contains project information only. Update its status as the work proceeds.
 
 ## Work from this session
@@ -14,12 +16,13 @@ This handover contains project information only. Update its status as the work p
 - Updated About and made the filename area flexible for long Unicode names.
 - Windows was previously tested successfully by the user. The most recent context-menu and sharing update still needs Windows desktop testing. macOS native shortcuts, sharing and sandboxed renaming need desktop testing.
 - Sol reviewed the latest changes and identified a Markdown preview context-menu issue. The preview menu was corrected and covered by a browser smoke check.
-- The latest Windows standalone executable is under the NeightPlus-Windows-preview folder. Browser smoke checks, 63 JavaScript tests, 19 Rust tests and Windows cross-compilation passed. macOS modules were cross-checked, but the full macOS app was not built in this environment.
+- The latest Windows standalone executable is under the NeightPlus-Windows-preview folder. Browser smoke checks, 64 JavaScript tests, 19 Rust tests and Windows cross-compilation passed. macOS modules were cross-checked, but the full macOS app was not built in this environment.
 - The README, site and guides were shortened and updated for a standalone application. New writing and Markdown screenshots use the supplied reference text. A new social preview is in the site assets.
+- Added fullscreen with platform shortcuts and edge-revealed controls, grouped editor and toolbar menus, moved writing modes to View, and updated About and the site acknowledgments. Fullscreen still needs a native desktop check, particularly on macOS.
 
 ## Publishing
 
-Version 0.4.2 is prepared for the latest Windows standalone release. The public macOS 0.4.1 download predates these changes. Check the branch, generated assets, documentation links, and release status when continuing work. A source-code push does not itself publish new application binaries.
+Version 0.4.3 is being prepared as the latest Windows standalone release. The public macOS 0.4.1 download predates these changes. Check the branch, generated assets, documentation links, and release status when continuing work. A source-code push does not itself publish new application binaries. Future Windows releases should publish only the standalone executable and its license notices.
 
 ## User preferences
 

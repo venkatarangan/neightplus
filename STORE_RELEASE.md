@@ -4,7 +4,7 @@ NeightPlus uses the app ID `io.github.venkatarangan.neightplus` and registers `.
 
 ## Windows
 
-The NSIS installer includes the offline WebView2 Runtime. Before distribution, sign the installer and executable as required. Test install, upgrade and uninstall on Windows 11, including file associations, Tamil input, save and recovery. See the [Tauri Microsoft Store guide](https://v2.tauri.app/distribute/microsoft-store/).
+The public Windows download is a standalone executable that uses the installed WebView2 Runtime. For store distribution, follow the applicable signing and packaging requirements and test Tamil input, save and recovery on Windows 11. See the [Tauri Microsoft Store guide](https://v2.tauri.app/distribute/microsoft-store/).
 
 ## macOS
 

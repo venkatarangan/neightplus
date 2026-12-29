@@ -108,7 +108,7 @@ export function options(title: string, fields: Field[], description = '', extras
 
 let dismissMenu: (() => void) | undefined;
 
-export function popover(id: string, x: number, y: number, entries: [string, () => void][], trigger?: HTMLElement) {
+export function popover(id: string, x: number, y: number, entries: (string | [string, () => void])[], trigger?: HTMLElement) {
   const menu = document.getElementById(id)!;
   const wasOpen = !menu.hidden;
   dismissMenu?.();
@@ -123,15 +123,25 @@ export function popover(id: string, x: number, y: number, entries: [string, () =
     if (menu.contains(document.activeElement) && previous instanceof HTMLElement) previous.focus({ preventScroll: true });
   };
   dismissMenu = hide;
-  const buttons = entries.map(([label, run]) => {
+  const buttons: HTMLButtonElement[] = [];
+  const elements = entries.map(entry => {
+    if (typeof entry === 'string') {
+      const heading = document.createElement('div');
+      heading.className = 'popover-heading';
+      heading.setAttribute('role', 'presentation');
+      heading.textContent = entry;
+      return heading;
+    }
+    const [label, run] = entry;
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('role', 'menuitem');
     button.textContent = label;
     button.addEventListener('click', () => { hide(); run(); });
+    buttons.push(button);
     return button;
   });
-  menu.replaceChildren(...buttons);
+  menu.replaceChildren(...elements);
   menu.hidden = false;
   trigger?.setAttribute('aria-expanded', 'true');
   menu.style.left = '0px';

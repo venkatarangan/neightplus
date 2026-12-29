@@ -14,6 +14,7 @@ import {
 } from './writing';
 import { bindings, shortcut, shortcutLabel } from './shortcuts';
 import { shareDocument } from './share';
+import { toggleFullscreen } from './fullscreen';
 import { EditorStatistics } from './statistics';
 
 function element<T extends HTMLElement>(id: string) {
@@ -266,6 +267,14 @@ function closeRename(focus: boolean) {
   if (focus) filename.focus({ preventScroll: true });
 }
 
+document.addEventListener('neightplus-fullscreen-enter', () => {
+  if (document.querySelector('.popover:not([hidden])')) {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  }
+  if (!renameForm.hidden) closeRename(false);
+  if (!findPanel.hidden) hideFind();
+});
+
 filename.addEventListener('click', () => {
   if (booting || toolBusy || composing || controller.busy) return;
   if (!renameForm.hidden) { closeRename(true); return; }
@@ -506,17 +515,18 @@ function contextMenu(event: MouseEvent) {
     return;
   }
   const chosen = activeWord();
-  const items: [string, () => void][] = [['Share…', () => dispatch('share')]];
+  const items: (string | [string, () => void])[] = [['Share…', () => dispatch('share')], 'Edit',
+    ['Undo', () => { textarea.focus(); document.execCommand('undo'); }],
+    ['Redo', () => { textarea.focus(); document.execCommand('redo'); }],
+    ['Cut', () => { textarea.focus(); document.execCommand('cut'); }],
+    ['Copy', () => { textarea.focus(); document.execCommand('copy'); }],
+    ['Paste', () => dispatch('plainPaste')], ['Select All', () => textarea.select()]];
   if (chosen) {
+    items.push('Search');
     const label = Array.from(chosen.slice(0, 90)).slice(0, 45).join('');
     if (!/\s/.test(chosen)) items.push([`Search Sorkuvai for “${label}”`, () => { void searchWord('sorkuvai', chosen).catch(notice); }]);
     items.push([`Search Google for “${label}”`, () => { void searchWord('google', chosen).catch(notice); }]);
   }
-  items.push(['Undo', () => { textarea.focus(); document.execCommand('undo'); }],
-    ['Redo', () => { textarea.focus(); document.execCommand('redo'); }],
-    ['Cut', () => { textarea.focus(); document.execCommand('cut'); }],
-    ['Copy', () => { textarea.focus(); document.execCommand('copy'); }],
-    ['Paste', () => dispatch('plainPaste')], ['Select All', () => textarea.select()]);
   popover('context-actions', event.clientX, event.clientY, items);
 }
 
@@ -653,6 +663,9 @@ async function showAbout() {
   for (const link of dialog.querySelectorAll<HTMLButtonElement>('[data-project-link]')) {
     link.onclick = () => { void invoke('open_external', { url: projectUrl + link.dataset.projectLink }).catch(notice); };
   }
+  element<HTMLButtonElement>('about-website').onclick = () => {
+    void invoke('open_external', { url: 'https://venkatarangan.com/' }).catch(notice);
+  };
   await waitForClose(dialog);
 }
 
@@ -875,6 +888,7 @@ async function command(action: string) {
     case 'insertLink': await insertReference(false); break;
     case 'exportPdf': await exportPdf(); break;
     case 'newWindow': await invoke('new_window'); break;
+    case 'fullscreen': await toggleFullscreen(); break;
     case 'recoveryFolder': await invoke('recovery_folder'); break;
     case 'recover': await recover(); break;
     case 'emptyRecovery': {
@@ -926,7 +940,7 @@ const shortcutGroups: [string, string[]][] = [
   ['File', ['new', 'newWindow', 'open', 'save', 'saveAs']],
   ['Edit', ['find', 'findNext', 'findPrevious', 'replace', 'goTo', 'searchWeb', 'plainPaste', 'dateTime', 'collapseLines', 'insertLines']],
   ['Markdown', ['preview', 'refreshPreview', 'strong', 'emphasis', 'strongEmphasis', 'codeBlock', 'insertLink', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']],
-  ['View', ['lineNumbers', 'wordIndex', 'zoomIn', 'zoomOut', 'zoomReset']],
+  ['View', ['fullscreen', 'lineNumbers', 'wordIndex', 'zoomIn', 'zoomOut', 'zoomReset']],
   ['Settings', ['layout1', 'layout2']],
   ['Help', ['shortcuts']],
 ];
@@ -953,14 +967,17 @@ element('bindings').replaceChildren(...shortcutGroups.map(([title, actions]) => 
 const more = element('more');
 more.addEventListener('click', () => {
   const rect = more.getBoundingClientRect();
-  const actions = [
+  const actions: (string | [string, string])[] = [
+    'File',
     ['new', 'New document'], ['open', 'Open file…'], ['newWindow', 'New window'], ['saveAs', 'Save as…'], ['exportPdf', 'Export PDF…'],
-    ['replace', 'Find and replace…'], ['font', 'Font and size…'], ['appearance', 'Appearance…'],
-    ['language', 'Language switch…'], ['shortcuts', 'Keyboard shortcuts'], ['about', 'About NeightPlus'],
+    'Edit', ['replace', 'Find and replace…'],
+    'Format', ['font', 'Font and size…'],
+    'Settings', ['appearance', 'Appearance…'], ['language', 'Language switch…'],
+    'Help', ['shortcuts', 'Keyboard shortcuts'], ['about', 'About NeightPlus'],
   ];
-  popover('more-actions', rect.right, rect.bottom + 6, actions.map(([action, label]) => [label, () => {
+  popover('more-actions', rect.right, rect.bottom + 6, actions.map(entry => typeof entry === 'string' ? entry : [entry[1], () => {
     textarea.focus({ preventScroll: true });
-    dispatch(action);
+    dispatch(entry[0]);
   }]), more);
 });
 
@@ -1068,6 +1085,10 @@ document.addEventListener('keydown', event => {
     return;
   }
   event.preventDefault();
+  if (action === 'fullscreen' && !booting && !controller.busy && !event.repeat) {
+    void toggleFullscreen().catch(notice);
+    return;
+  }
   if (blocked || (event.repeat && !['findNext', 'findPrevious', 'zoomIn', 'zoomOut'].includes(action))) return;
   if (event.target instanceof HTMLInputElement && !['save', 'saveAs', 'new', 'newWindow', 'open', 'find', 'findNext',
     'findPrevious', 'replace', 'goTo', 'layout1', 'layout2', 'shortcuts'].includes(action)) return;
