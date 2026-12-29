@@ -1,46 +1,43 @@
 # Development
 
-NeightPlus keeps the native menu and file picker in Tauri and the writing surface in a WebView. The editor is a plain HTML textarea. WKWebView or WebView2 owns shaping, input composition, selection, accessibility and the undo stack. This makes differences in Tamil caret stops and composition behavior visible in the test app.
+NeightPlus uses Tauri and Rust for desktop integration, with a TypeScript editor in WebView2 on Windows and WKWebView on macOS. See the [README](README.md) for platform prerequisites and production builds.
 
-## Build and run
-
-Follow the [Windows or macOS prerequisites](README.md#build-on-windows). Keep `package-lock.json` and `src-tauri/Cargo.lock` checked in. Use `npm ci` for the locked frontend dependencies. The host compiler and system WebView can change independently of the app. Record both OS and WebView versions when comparing results.
+## Run and test
 
 ```sh
 npm ci
 npm run tauri dev
 npm test
 npm run build
+npm run test:editor
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 cargo clippy --locked --manifest-path src-tauri/Cargo.toml -- -D warnings
 ```
 
-Build the Windows x64 standalone executable and NSIS installer on Windows and the arm64 `.app` bundle on Apple Silicon. See the [build commands](README.md#build-on-windows). The first build downloads development dependencies. Windows Setup includes the WebView2 Evergreen offline installer. The standalone binary uses the system WebView2 Runtime.
-
-The [Windows build workflow](.github/workflows/windows.yml) tests the installed app and launches the standalone executable from a separate directory. The [release attachment workflow](.github/workflows/publish-windows.yml) checks the build's source commit against the prerelease tag before uploading assets. The 0.4.1 standalone download was copied from the installed output of that release's verified Setup.
+The browser smoke test requires a Chromium browser. It uses Edge on Windows or Chrome elsewhere. Set `CHROMIUM_PATH` to use another executable. Build the frontend again before running it. The test mocks native commands, so check native shortcuts, pickers, sharing and input methods in the desktop app.
 
 ## Code map
 
-| Area | Implementation |
+| Area | Files |
 | --- | --- |
-| Editor, settings, prompts and preview | `src/main.ts`, `src/style.css`, `src/preferences.ts` |
-| Document state and transition guards | `src/controller.ts` |
-| Unicode counts, searches and editing commands | `src/writing.ts`, `src/parity.ts`, `src/decorations.ts` |
-| Markdown and searchable PDF rendering | `src/markdown.ts`, `src/pdf.ts` |
-| Menus, file access, encoding and recovery | `src-tauri/src/` |
-| Public project site and screenshots | `docs/` |
-| Reusable public test data | `fixtures/` |
+| Editor, layout and settings | `src/main.ts`, `src/style.css`, `src/preferences.ts` |
+| Shortcuts and native menus | `src/shortcuts.ts`, `src-tauri/src/menu.rs` |
+| Document state and recovery | `src/controller.ts`, `src-tauri/src/files.rs`, `src-tauri/src/storage.rs` |
+| Text editing and statistics | `src/writing.ts`, `src/parity.ts`, `src/decorations.ts`, `src/statistics.ts` |
+| Markdown and PDF | `src/markdown.ts`, `src/pdf.ts` |
+| Desktop integration and sharing | `src-tauri/src/`, `src/share.ts` |
+| Site and public fixtures | `docs/`, `fixtures/` |
 
 ## Save and recovery
 
-Unchanged documents keep their original bytes, including BOM and line endings. Saving an edited UTF-16/UTF-32 file or a file with mixed line endings asks for conversion confirmation. Native writes stage a sibling file before replacing the destination. A rejected write or a changed-on-disk baseline preserves the destination and leaves the draft available for recovery. Background saves need the per-document lock.
+Unchanged files retain their original bytes. Editing UTF-16, UTF-32 or mixed-line-ending files requires conversion confirmation. Saves use a staged replacement and detect changes made since opening where possible. A failed save retains the draft and recovery copy. Other programs do not use NeightPlus's locks, so external change detection is best effort.
 
-The macOS app keeps a security-scoped selection when granted by the picker. **Settings → Writing Folders** can remember directory access. If a signed sandboxed build is refused permission to stage a sibling file, use Save As in a permitted directory. Keep a recovery copy until the replacement succeeds. The platform-specific acceptance checks are in the [store preparation guide](STORE_RELEASE.md).
+On macOS, **Settings → Writing Folders** can remember folder access. A sandboxed app may need a folder grant before it can rename or safely replace a file. Use **Save As** if access is refused.
 
-WebView settings and the native recovery profile are local. **Help → Debug Info** lists the profile and runtime. A shared, bounded JSON file retains the last 100 save and recovery outcomes with timestamps. It records neither document paths nor text. File paths are collapsed by default and are excluded when copying the collapsed report. Each path entry supports copying and revealing the location. **Reset Configuration** resets editor preferences after confirmation. Saved mode files and document recovery have their own controls.
+## Release checks
 
-## Change checks
+Use the [Tamil input checklist](TAMIL_TESTING.md) after changes to input, WebView or the OS. Check rename with unsaved text, an existing destination, and both file types. Test the share sheet and shortcuts on each desktop platform.
 
-The pinned pdfmake browser renderer records the logical Tamil sequence in each drawn span. The npm install step applies the small renderer patch. When updating pdfmake, rerun the PDF extraction regression with `கௌ` and compare it in the PDF readers the project supports.
+The npm install step patches the pinned pdfmake renderer to retain logical Tamil text spans. When updating pdfmake, run the PDF extraction tests and check Tamil text in supported PDF readers. Review [third-party notices](THIRD_PARTY.md) when updating dependencies. See [Store release](STORE_RELEASE.md) for signing and packaging checks.
 
-Run the two test suites after changes to editing or save behavior. Repeat the [Tamil checklist](TAMIL_TESTING.md) on the actual app after a WebView, Tauri or operating system update. Use the shared fixtures for bug reports and screenshots and capture only the app window. Review and update [dependency notices](THIRD_PARTY.md) when changing lockfiles. GitHub Pages publishes the static files under `docs/` from `main`.
+The December 2026 RustSec audit flagged `zbus` 5.19.1 even though its upstream changelog records the relevant fix as a backport. It also reported maintenance warnings for `zbus_names`, `zvariant` and `zvariant_derive`. Recheck with `cargo audit --file src-tauri/Cargo.lock` when updating dependencies.

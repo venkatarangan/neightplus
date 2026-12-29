@@ -18,6 +18,7 @@ export interface EditorPort {
 export interface NativePort {
   pick(external?: boolean): Promise<Document | null>;
   activate(id: number | null): Promise<void>;
+  rename(id: number, name: string): Promise<Pick<Document, 'id' | 'name'>>;
   save(text: string, saveAs: boolean, convert: boolean, background?: boolean, suggested?: string): Promise<Document | null>;
   finish(approved: boolean): Promise<void>;
 }
@@ -35,26 +36,39 @@ export class Controller {
   private lastCheckpoint?: Draft;
   private failure = '';
   private protectionFailure = '';
-  private recoveredName = '';
+  private draftName = '';
+  private recovered = false;
   private retryAt = 0;
   private retryWait = 2500;
+  private shownDirty = false;
+  private readonly editor: EditorPort;
+  private readonly native: NativePort;
+  private readonly recovery?: RecoveryPort;
 
-  constructor(private editor: EditorPort, private native: NativePort, private recovery?: RecoveryPort) {}
+  constructor(editor: EditorPort, native: NativePort, recovery?: RecoveryPort) {
+    this.editor = editor;
+    this.native = native;
+    this.recovery = recovery;
+  }
 
   get name() {
-    return this.document?.name ?? (this.recoveredName || 'Untitled');
+    return this.document?.name ?? (this.draftName || 'Untitled');
   }
 
   get retryDue() { return this.retryAt > 0 && Date.now() >= this.retryAt; }
 
   get dirty() {
-    return Boolean(this.recoveredName) || this.editor.text() !== (this.document?.text ?? '');
+    return Boolean(this.draftName) || this.editor.text() !== (this.document?.text ?? '');
   }
 
   refresh() {
-    this.editor.display(this.name, this.dirty, {
-      failure: this.failure, protectionFailure: this.protectionFailure, recovered: Boolean(this.recoveredName),
+    const dirty = this.dirty;
+    const reverted = this.shownDirty && !dirty;
+    this.shownDirty = dirty;
+    this.editor.display(this.name, dirty, {
+      failure: this.failure, protectionFailure: this.protectionFailure, recovered: this.recovered,
     });
+    if (reverted) void this.checkpoint(false);
   }
 
   async restoreDraft(draft: Draft) {
@@ -63,7 +77,8 @@ export class Controller {
     await this.native.activate(null);
     this.document = null;
     this.editor.replace(draft.text);
-    this.recoveredName = draft.name || 'Untitled';
+    this.draftName = draft.name || 'Untitled';
+    this.recovered = true;
     this.lastCheckpoint = draft;
     this.refresh();
   }
@@ -74,6 +89,24 @@ export class Controller {
     this.editor.replace(document.text);
     this.document = document;
     this.refresh();
+  }
+
+  async rename(name: string): Promise<void> {
+    if (this.busy || name === this.name) return;
+    this.busy = true;
+    this.editor.freeze(true);
+    try {
+      if (this.background) await this.background;
+      if (this.document) {
+        const renamed = await this.native.rename(this.document.id, name);
+        this.document = { ...this.document, ...renamed };
+      } else {
+        this.draftName = name;
+      }
+      if (this.dirty) await this.writeCheckpoint({ text: this.editor.text(), name: this.name });
+    } finally {
+      await this.unfreeze();
+    }
   }
 
   async run(action: Action, external = false): Promise<void> {
@@ -107,7 +140,8 @@ export class Controller {
       await this.native.activate(next?.id ?? null);
       this.editor.replace(text);
       this.document = next;
-      this.recoveredName = '';
+      this.draftName = '';
+      this.recovered = false;
       this.clearFailure();
       await this.clearCheckpoint();
     } catch (error) {
@@ -119,22 +153,29 @@ export class Controller {
           await this.native.finish(approved);
         }
       } finally {
-        this.busy = false;
-        this.editor.freeze(false);
-        this.refresh();
-        const pending = this.terminal;
-        this.terminal = null;
-        if (pending) await this.run(pending);
+        await this.unfreeze();
       }
     }
+  }
+
+  private async unfreeze() {
+    this.busy = false;
+    this.editor.freeze(false);
+    this.refresh();
+    const pending = this.terminal;
+    this.terminal = null;
+    if (pending) await this.run(pending);
   }
 
   resetCheckpoint() { this.lastCheckpoint = undefined; }
 
   checkpoint(autoSave: boolean): Promise<void> {
-    if (this.busy || this.background || !this.dirty) return Promise.resolve();
-    const draft = { text: this.editor.text(), name: this.name };
-    this.background = this.updateRecovery(draft, autoSave).finally(() => {
+    if (this.busy) return Promise.resolve();
+    if (this.background) return this.background;
+    const dirty = this.dirty;
+    if (!dirty && !this.lastCheckpoint && !this.protectionFailure) return Promise.resolve();
+    const work = dirty ? this.updateRecovery({ text: this.editor.text(), name: this.name }, autoSave) : this.clearCheckpoint();
+    this.background = work.finally(() => {
       this.background = undefined;
       this.refresh();
     });
@@ -143,6 +184,10 @@ export class Controller {
 
   private async updateRecovery(draft: Draft, autoSave: boolean) {
     await this.writeCheckpoint(draft);
+    if (!this.dirty) {
+      if (this.lastCheckpoint || this.protectionFailure) await this.clearCheckpoint();
+      return;
+    }
     if (!autoSave || !this.document || (this.document.mixed || this.document.legacy)) return;
     try {
       const saved = await this.native.save(draft.text, false, false, true);
@@ -188,7 +233,8 @@ export class Controller {
 
   private async didSave(saved: Document, text: string) {
     this.document = saved;
-    this.recoveredName = '';
+    this.draftName = '';
+    this.recovered = false;
     this.clearFailure();
     if (this.editor.text() === text) await this.clearCheckpoint();
     else await this.writeCheckpoint({ text: this.editor.text(), name: this.name });
@@ -197,7 +243,7 @@ export class Controller {
 
   private async save(saveAs: boolean): Promise<boolean> {
     const text = this.editor.text();
-    const suggested = this.recoveredName || undefined;
+    const suggested = this.draftName || undefined;
     const convert = Boolean(this.document && (this.document.mixed || this.document.legacy) && this.dirty);
     if (convert && this.document && !await this.editor.convert(this.document)) return false;
     let saved: Document | null;

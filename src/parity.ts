@@ -3,28 +3,35 @@ import { DEFAULT_SETTINGS, type Settings } from './writing.ts';
 const wordBreaks = new Intl.Segmenter('ta', { granularity: 'word' });
 const sentenceBreaks = new Intl.Segmenter('ta', { granularity: 'sentence' });
 
-export function editorMetrics(text: string) {
+export function editorMetrics(text: string, fields: { words: boolean; sentences: boolean; classify?: boolean } = { words: true, sentences: true }) {
   let tamil = 0;
   let english = 0;
   let other = 0;
   let sentences = 0;
-  for (const token of wordBreaks.segment(text)) {
-    if (!token.isWordLike) continue;
-    if (/\p{Script=Tamil}/u.test(token.segment)) tamil++;
-    else if (/\p{Script=Latin}/u.test(token.segment)) english++;
-    else other++;
+  let total = 0;
+  if (fields.words) {
+    for (const token of wordBreaks.segment(text)) {
+      if (!token.isWordLike) continue;
+      total++;
+      if (fields.classify === false) continue;
+      if (/\p{Script=Tamil}/u.test(token.segment)) tamil++;
+      else if (/\p{Script=Latin}/u.test(token.segment)) english++;
+      else other++;
+    }
   }
-  for (const token of sentenceBreaks.segment(text)) if (/[\p{L}\p{N}]/u.test(token.segment)) sentences++;
-  return { tamil, english, other, sentences, total: tamil + english + other };
+  if (fields.sentences) {
+    for (const token of sentenceBreaks.segment(text)) if (/[\p{L}\p{N}]/u.test(token.segment)) sentences++;
+  }
+  return { tamil, english, other, sentences, total };
 }
 
-export function readTime(metrics: ReturnType<typeof editorMetrics>, settings: Settings) {
+export function readTime(metrics: ReturnType<typeof editorMetrics>, settings: Pick<Settings, 'tamilSpeed' | 'englishSpeed'>) {
   const minutes = metrics.tamil / settings.tamilSpeed + metrics.english / settings.englishSpeed + metrics.other / 180;
   const duration = minutes < 1 ? '<1 min' : `${Math.ceil(minutes)} min`;
   if (!metrics.total) return duration;
   const tamil = Math.round(metrics.tamil * 100 / metrics.total);
   const english = Math.round(metrics.english * 100 / metrics.total);
-  return `${duration} | Ta ${tamil}% En ${english}%`;
+  return `${duration} · TA ${tamil}% EN ${english}%`;
 }
 
 export function modeSettings(mode: 'writer' | 'techie', mac: boolean): Settings {
@@ -63,7 +70,11 @@ export function wordAt(text: string, offset: number) {
 }
 
 export function visibleWords(text: string) {
-  return Array.from(wordBreaks.segment(text)).filter(part => part.isWordLike);
+  const words: { index: number; length: number }[] = [];
+  for (const part of wordBreaks.segment(text)) {
+    if (part.isWordLike) words.push({ index: part.index, length: part.segment.length });
+  }
+  return words;
 }
 
 export function occurrences(text: string, query: string, maximum = 1000) {

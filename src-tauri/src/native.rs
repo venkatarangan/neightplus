@@ -6,7 +6,7 @@ use crate::{
     Editor,
 };
 use serde::Serialize;
-use std::sync::Mutex;
+use std::{io, sync::Mutex};
 use tauri::{Manager, State, WebviewWindow};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
@@ -383,7 +383,6 @@ pub async fn markdown_image(
     address: String,
 ) -> Result<Option<ImageData>, String> {
     use base64::{engine::general_purpose::STANDARD, Engine as _};
-    use std::io::Read;
     local(&window)?;
     const LIMIT: usize = 8 * 1024 * 1024;
     let bytes = if let Ok(url) = reqwest::Url::parse(&address) {
@@ -404,6 +403,12 @@ pub async fn markdown_image(
             .await
             .and_then(reqwest::Response::error_for_status)
             .map_err(|error| error.without_url().to_string())?;
+        if response
+            .content_length()
+            .is_some_and(|length| length > LIMIT as u64)
+        {
+            return Err("The image exceeds 8 MB.".into());
+        }
         let mut result = Vec::new();
         while let Some(chunk) = response
             .chunk()
@@ -420,18 +425,13 @@ pub async fn markdown_image(
         let Some(selection) = platform::choose(&window, platform::Picker::Image)? else {
             return Ok(None);
         };
-        let mut result = Vec::new();
-        let file = std::fs::File::open(selection.path).map_err(|error| error.to_string())?;
-        if !file.metadata().is_ok_and(|metadata| metadata.is_file()) {
-            return Err("Select an image file.".into());
-        }
-        file.take(LIMIT as u64 + 1)
-            .read_to_end(&mut result)
-            .map_err(|error| error.to_string())?;
-        if result.len() > LIMIT {
-            return Err("The image exceeds 8 MB.".into());
-        }
-        result
+        crate::files::read_regular(&selection.path, LIMIT as u64).map_err(|error| {
+            match error.kind() {
+                io::ErrorKind::InvalidInput => "Select a regular image file.".into(),
+                io::ErrorKind::FileTooLarge => "The image exceeds 8 MB.".into(),
+                _ => error.to_string(),
+            }
+        })?
     };
     let mime = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         "image/png"

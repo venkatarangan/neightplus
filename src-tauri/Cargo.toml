@@ -1,6 +1,6 @@
 [package]
 name = "neightplus"
-version = "0.4.1"
+version = "0.4.2"
 edition = "2021"
 license = "MIT"
 
@@ -18,6 +18,9 @@ base64 = "0.23"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-opener = "2"
 
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+libc = "0.2"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-app-kit = "0.3"
@@ -28,4 +31,6 @@ objc2-uniform-type-identifiers = "0.3"
 block2 = "0.6"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Globalization", "Win32_UI_Input_KeyboardAndMouse"] }
+tokio = { version = "1", features = ["sync", "time"] }
+windows = { version = "0.62", features = ["ApplicationModel_DataTransfer", "Foundation", "Win32_System_WinRT", "Win32_UI_Shell"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Globalization", "Win32_Storage_FileSystem", "Win32_UI_Input_KeyboardAndMouse"] }

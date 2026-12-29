@@ -43,7 +43,11 @@ impl Selection {
                 .scope
                 .as_ref()
                 .ok_or("Select the document again to remember it.")?;
-            mac::bookmark(&scope.url)
+            if scope.url.to_file_path().as_deref() == Some(self.path.as_path()) {
+                mac::bookmark(&scope.url)
+            } else {
+                mac::bookmark_path(&self.path)
+            }
         }
         #[cfg(not(target_os = "macos"))]
         {
@@ -170,8 +174,10 @@ pub struct PdfFont {
     postscript_name: Option<String>,
 }
 
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 const MAX_PDF_FONT_BYTES: u32 = 16 * 1024 * 1024;
 
+#[cfg(any(test, target_os = "macos", target_os = "windows"))]
 fn pdf_embedding_allowed(os2: &[u8]) -> bool {
     // PDFKit subsets fonts. Respect the embedding level and reject fonts whose
     // flags require whole-font embedding or only allow embedded bitmaps.
@@ -291,6 +297,11 @@ mod mac {
         .map_err(|_| {
             "macOS couldn't remember access. Use File → Open to select the document again.".into()
         })
+    }
+
+    pub fn bookmark_path(path: &std::path::Path) -> Result<Vec<u8>, String> {
+        let url = NSURL::from_file_path(path).ok_or("The document is not a local file.")?;
+        bookmark(&url)
     }
 
     pub fn restore(bytes: &[u8]) -> Result<Selection, String> {

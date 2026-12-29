@@ -2,7 +2,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { markdownHtml, externalLink, isMarkdown } from './markdown.ts';
-import { counts, findLiteral, offsetForLine, position, replaceLiteral, settingsFrom } from './writing.ts';
+import { counts, DEFAULT_SETTINGS, documentFilename, findLiteral, lineNumber, offsetForLine, position, replaceLiteral, settingsFrom } from './writing.ts';
+
+test('rename accepts Tamil filenames and normalizes unsupported extensions', () => {
+  assert.equal(documentFilename('குறிப்பு.MD'), 'குறிப்பு.MD');
+  assert.equal(documentFilename('draft.v2.docx'), 'draft.v2.txt');
+  assert.equal(documentFilename('agenda'), 'agenda.txt');
+  assert.equal(documentFilename('agenda.markdown', 'txt'), 'agenda.txt');
+  assert.equal(documentFilename('agenda.txt', 'md'), 'agenda.md');
+  for (const invalid of ['../note.txt', 'a\\note.txt', 'C:note.md', 'NUL.md', 'LPT¹.txt', '...', '\u0000.md', 'அ'.repeat(90)]) {
+    assert.throws(() => documentFilename(invalid), /valid file name/);
+  }
+});
 
 test('literal mixed-language search wraps in both directions', () => {
   const text = 'தமிழ் ABC தமிழ் abc';
@@ -26,6 +37,8 @@ test('literal replace preserves code points and replacement dollar signs', () =>
 test('counts and cursor position are based on graphemes and logical lines', () => {
   assert.deepEqual(counts('கி book\n😀'), { wordCount: 2, characterCount: 8 });
   assert.deepEqual(position('தமிழ்\nகி😀', 'தமிழ்\nகி😀'.length), { line: 2, column: 3 });
+  assert.equal(lineNumber('தமிழ்\nகி😀', 'தமிழ்'.length), 1);
+  assert.equal(lineNumber('தமிழ்\nகி😀', 'தமிழ்\n'.length), 2);
   assert.equal(offsetForLine('a\nதமிழ்\n', 3), 8);
   assert.equal(offsetForLine('one', 2), null);
   assert.equal(offsetForLine('one', 1.5), null);
@@ -56,6 +69,19 @@ test('Markdown renders Tamil formatting and tables with no active HTML or image 
   assert.equal(isMarkdown('குறிப்பு.MARKDOWN'), true);
 });
 
+test('Markdown and custom searches reject HTTP credentials', () => {
+  const username = 'https://writer@example.com/';
+  const password = 'https://:secret@example.com/';
+  assert.equal(externalLink(username), false);
+  assert.equal(externalLink(password), false);
+  assert.equal(externalLink('https://example.com/path?letter=@'), true);
+  assert.doesNotMatch(markdownHtml(`[username](${username})\n\n[password](${password})`), /<a href=/);
+  const settings = settingsFrom({ googlePrefix: username, sorkuvaiPrefix: password });
+  assert.equal(settings.googlePrefix, DEFAULT_SETTINGS.googlePrefix);
+  assert.equal(settings.sorkuvaiPrefix, DEFAULT_SETTINGS.sorkuvaiPrefix);
+  assert.equal(settingsFrom({ googlePrefix: 'https://example.com/search?q=' }).googlePrefix, 'https://example.com/search?q=');
+});
+
 test('Markdown extensions render Tamil table of contents, footnotes, definitions and safe code', () => {
   const text = '[TOC]\n\n# தமிழ்\n\n# தமிழ்\n\nA note[^test].\n\n[^test]: வணக்கம்\n\n'
     + 'Tamil\n: A language\n\nHTML has a title.\n\n*[HTML]: HyperText Markup Language\n\n'
@@ -67,6 +93,18 @@ test('Markdown extensions render Tamil table of contents, footnotes, definitions
   assert.match(html, /<abbr title="HyperText Markup Language">HTML<\/abbr>/);
   assert.match(html, /hljs-keyword/);
   assert.ok(html.includes('&lt;tag&gt;') && !html.includes('<tag>'));
+});
+
+test('Markdown expands the first table of contents and preserves unique Tamil heading IDs', () => {
+  const text = '[TOC]\n\n# தமிழ்\n\n# Reserved {#தமிழ்-2}\n\n[TOC]\n\n' + '# தமிழ்\n\n'.repeat(300);
+  const result = markdownHtml(text);
+  assert.equal([...result.matchAll(/class="markdown-toc"/g)].length, 1);
+  assert.match(result, /<p>\[TOC\]<\/p>/);
+  const ids = Array.from(result.matchAll(/<h1 id="([^"]+)">/g), match => match[1]);
+  assert.equal(ids.length, 302);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.deepEqual(ids.slice(0, 3), ['md-தமிழ்', 'md-தமிழ்-2', 'md-தமிழ்-3']);
+  assert.equal(ids.at(-1), 'md-தமிழ்-302');
 });
 
 test('Markdown accepts formatting tags and author anchors while escaping active HTML', () => {

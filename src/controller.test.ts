@@ -11,8 +11,10 @@ function harness() {
     snapshot: null as Draft | null, status: {} as SaveState, backgroundCalls: 0, recoveriesCleared: 0,
     choice: 'cancel' as 'save' | 'discard' | 'cancel',
     allowConversion: false, retry: false, accept: true, finish: [] as boolean[],
-    guards: 0, errors: 0, saveCalls: [] as boolean[],
+    guards: 0, errors: 0, saveCalls: [] as boolean[], suggested: undefined as string | undefined,
+    beforeCheckpoint: async (): Promise<void> => {},
     pick: async (): Promise<Document | null> => opened,
+    rename: async (_id: number, name: string) => ({ id: 4, name }),
     save: async (text: string, saveAs: boolean): Promise<Document | null> => ({
       ...original, id: 3, text, name: saveAs ? 'copy.txt' : original.name,
     }),
@@ -29,8 +31,15 @@ function harness() {
   }, {
     pick: () => app.pick(),
     activate: async id => { app.active = id; },
-    save: async (text, saveAs, _convert, background) => {
+    rename: async (id, name) => {
+      assert.equal(app.frozen, true);
+      const renamed = await app.rename(id, name);
+      app.active = renamed.id;
+      return renamed;
+    },
+    save: async (text, saveAs, _convert, background, suggested) => {
       assert.equal(app.frozen, !background);
+      app.suggested = suggested;
       if (background) app.backgroundCalls++;
       app.saveCalls.push(saveAs);
       const saved = await app.save(text, saveAs);
@@ -39,7 +48,7 @@ function harness() {
     },
     finish: async approved => { app.finish.push(approved); },
   }, {
-    checkpoint: async draft => { app.snapshot = draft; },
+    checkpoint: async draft => { await app.beforeCheckpoint(); app.snapshot = draft; },
     clear: async () => { app.snapshot = null; app.recoveriesCleared++; },
   });
   controller.document = original;
@@ -118,6 +127,61 @@ test('Successful save before cancelled Open survives', async () => {
   assert.deepEqual([app.active, app.text, app.dirty], [3, 'draft', false]);
 });
 
+test('renaming a saved document retains unsaved text, encoding and recovery', async () => {
+  const { app, controller } = harness();
+  controller.document = { ...original, mixed: true, legacy: 'UTF-16 LE' };
+  await controller.rename('தமிழ்.txt');
+  assert.equal(app.text, 'draft');
+  assert.equal(controller.dirty, true);
+  assert.deepEqual(controller.document, { ...original, id: 4, name: 'தமிழ்.txt', mixed: true, legacy: 'UTF-16 LE' });
+  assert.deepEqual(app.snapshot, { text: 'draft', name: 'தமிழ்.txt' });
+  assert.equal(app.frozen, false);
+});
+
+test('a failed rename preserves the active file and edit buffer', async () => {
+  const { app, controller } = harness();
+  app.rename = async () => { throw new Error('File already exists'); };
+  await assert.rejects(controller.rename('occupied.txt'), /already exists/);
+  assert.equal(controller.document, original);
+  assert.equal(app.text, 'draft');
+  assert.equal(app.frozen, false);
+});
+
+test('rename waits for an active autosave and uses its document ID', async () => {
+  const { app, controller } = harness();
+  let saving!: () => void;
+  const started = new Promise<void>(resolve => { saving = resolve; });
+  let complete!: (document: Document) => void;
+  app.save = () => new Promise(resolve => { complete = resolve; saving(); });
+  app.rename = async (id, name) => {
+    assert.equal(id, 3);
+    return { id: 4, name };
+  };
+  const autosave = controller.checkpoint(true);
+  await started;
+  const rename = controller.rename('after.txt');
+  complete({ ...original, id: 3, text: 'draft' });
+  await Promise.all([autosave, rename]);
+  assert.equal(controller.name, 'after.txt');
+  assert.equal(controller.dirty, false);
+});
+
+test('naming a new draft suggests its name when saving and is cleared on New', async () => {
+  const { app, controller } = harness();
+  controller.document = null;
+  app.rename = async () => { throw new Error('Drafts have no file to rename'); };
+  await controller.rename('notes.md');
+  assert.equal(controller.name, 'notes.md');
+  assert.deepEqual(app.snapshot, { text: 'draft', name: 'notes.md' });
+  app.save = async () => null;
+  await controller.run('save');
+  assert.equal(app.suggested, 'notes.md');
+  assert.equal(controller.name, 'notes.md');
+  app.choice = 'discard';
+  await controller.run('new');
+  assert.equal(controller.name, 'Untitled');
+});
+
 test('Repeated Quit during Save finishes once', async () => {
   const { app, controller } = harness();
   app.choice = 'save';
@@ -154,6 +218,33 @@ test('untitled checkpoint never opens a Save As picker', async () => {
   controller.document = null;
   await controller.checkpoint(true);
   assert.deepEqual(app.snapshot, { name: 'Untitled', text: 'draft' });
+  assert.deepEqual(app.saveCalls, []);
+});
+
+test('undoing to the saved text clears the checkpoint without autosaving', async () => {
+  const { app, controller } = harness();
+  await controller.checkpoint(false);
+  assert.equal(app.snapshot?.text, 'draft');
+  app.text = original.text;
+  controller.refresh();
+  await controller.checkpoint(true);
+  await controller.checkpoint(false);
+  assert.equal(app.snapshot, null);
+  assert.equal(app.recoveriesCleared, 1);
+  assert.deepEqual(app.saveCalls, []);
+});
+
+test('undo during a checkpoint write clears the completed copy and skips autosave', async () => {
+  const { app, controller } = harness();
+  let write!: () => void;
+  app.beforeCheckpoint = () => new Promise(resolve => { write = resolve; });
+  const checkpoint = controller.checkpoint(true);
+  app.text = original.text;
+  controller.refresh();
+  write();
+  await checkpoint;
+  assert.equal(app.snapshot, null);
+  assert.equal(app.recoveriesCleared, 1);
   assert.deepEqual(app.saveCalls, []);
 });
 

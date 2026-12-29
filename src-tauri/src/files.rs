@@ -1,6 +1,6 @@
 use std::{
     fs,
-    io::{self, Write},
+    io::{self, Read, Write},
     path::Path,
 };
 
@@ -150,7 +150,8 @@ impl Format {
         if let Some((encoding, text)) = detect_wide(&bytes, utf8) {
             return Ok(Self::from_text(bytes, encoding, false, text));
         }
-        Self::decode_as(bytes, Encoding::Utf8, false)
+        let raw = utf8.ok_or(UNSUPPORTED_TEXT)?.to_owned();
+        Ok(Self::from_text(bytes, Encoding::Utf8, false, raw))
     }
 
     fn decode_as(bytes: Vec<u8>, encoding: Encoding, bom: bool) -> Result<Self, String> {
@@ -158,7 +159,7 @@ impl Format {
         let raw = bytes
             .get(skip..)
             .and_then(|data| encoding.text(data))
-            .ok_or("The selected file is not supported Unicode text (UTF-8, UTF-16, or UTF-32).")?;
+            .ok_or(UNSUPPORTED_TEXT)?;
         Ok(Self::from_text(bytes, encoding, bom, raw))
     }
 
@@ -177,13 +178,28 @@ impl Format {
                 _ => next,
             });
         }
-        let text = raw.replace("\r\n", "\n").replace('\r', "\n");
+        let ending = found.unwrap_or(Ending::Lf);
+        let text = match ending {
+            Ending::Lf => raw,
+            Ending::CrLf => raw.replace("\r\n", "\n"),
+            Ending::Cr => raw.replace('\r', "\n"),
+            Ending::Mixed => {
+                let mut text = String::with_capacity(raw.len());
+                let mut segments = raw.split('\r');
+                text.push_str(segments.next().unwrap_or_default());
+                for segment in segments {
+                    text.push('\n');
+                    text.push_str(segment.strip_prefix('\n').unwrap_or(segment));
+                }
+                text
+            }
+        };
         Self {
             text,
             bytes,
             bom,
             encoding,
-            ending: found.unwrap_or(Ending::Lf),
+            ending,
         }
     }
 
@@ -224,11 +240,17 @@ impl Format {
             Ending::Cr => "\r",
             _ => "\n",
         };
-        let mut bytes = if self.bom && self.legacy().is_none() {
-            vec![0xef, 0xbb, 0xbf]
+        let bom = if self.bom && self.legacy().is_none() {
+            Encoding::Utf8.bom()
         } else {
-            Vec::new()
+            &[]
         };
+        let mut bytes = Vec::with_capacity(text.len() + bom.len());
+        bytes.extend_from_slice(bom);
+        if ending == "\n" {
+            bytes.extend_from_slice(text.as_bytes());
+            return Ok(bytes);
+        }
         for (index, line) in text.split('\n').enumerate() {
             if index != 0 {
                 bytes.extend_from_slice(ending.as_bytes());
@@ -237,6 +259,31 @@ impl Format {
         }
         Ok(bytes)
     }
+}
+
+const UNSUPPORTED_TEXT: &str =
+    "The selected file is not supported Unicode text (UTF-8, UTF-16, or UTF-32).";
+
+pub fn read_regular(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    fn check(metadata: fs::Metadata, limit: u64) -> io::Result<()> {
+        if !metadata.is_file() {
+            return Err(io::Error::from(io::ErrorKind::InvalidInput));
+        }
+        if metadata.len() > limit {
+            return Err(io::Error::from(io::ErrorKind::FileTooLarge));
+        }
+        Ok(())
+    }
+
+    check(fs::metadata(path)?, limit)?;
+    let file = fs::File::open(path)?;
+    check(file.metadata()?, limit)?;
+    let mut bytes = Vec::new();
+    file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(io::Error::from(io::ErrorKind::FileTooLarge));
+    }
+    Ok(bytes)
 }
 
 fn target(path: &Path) -> io::Result<Option<fs::Metadata>> {
@@ -275,12 +322,7 @@ pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 pub fn replace_with_expected(path: &Path, bytes: &[u8], expected: Option<&[u8]>) -> io::Result<()> {
-    stage_and_replace(path, bytes, |stage, destination, existed| {
-        if let Some(expected) = expected {
-            if !existed || fs::read(destination)? != expected {
-                return Err(io::Error::other("The file has changed since it was opened or last saved. Save As can preserve your writing in a different file."));
-            }
-        }
+    stage_and_replace(path, bytes, expected, |stage, destination, existed| {
         if existed {
             stage.persist(destination).map_err(|error| error.error)
         } else {
@@ -291,14 +333,102 @@ pub fn replace_with_expected(path: &Path, bytes: &[u8], expected: Option<&[u8]>)
     })
 }
 
+fn changed_document() -> io::Error {
+    io::Error::other("The file has changed since it was opened or last saved. Save As can preserve your writing in a different file.")
+}
+
+fn matches_bytes(path: &Path, expected: &[u8]) -> io::Result<bool> {
+    let mut file = fs::File::open(path)?;
+    let mut buffer = [0; 8192];
+    for chunk in expected.chunks(buffer.len()) {
+        let actual = &mut buffer[..chunk.len()];
+        match file.read_exact(actual) {
+            Ok(()) if actual == chunk => (),
+            Ok(()) => return Ok(false),
+            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Ok(false),
+            Err(error) => return Err(error),
+        }
+    }
+    // An extra byte distinguishes equality from a file that grew during the comparison.
+    match file.read_exact(&mut buffer[..1]) {
+        Ok(()) => Ok(false),
+        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Ok(true),
+        Err(error) => Err(error),
+    }
+}
+
+pub fn rename_document(path: &Path, destination: &Path, expected: &[u8]) -> io::Result<()> {
+    let original = fs::symlink_metadata(path)?;
+    if !original.is_file() {
+        return Err(io::Error::other("Only regular files can be renamed here."));
+    }
+    if original.len() != expected.len() as u64
+        || !matches_bytes(path, expected)?
+        || !same_target(Some(&original), Some(&fs::symlink_metadata(path)?))
+    {
+        return Err(changed_document());
+    }
+    rename_without_replacing(path, destination)
+}
+
+// The operating system must check that the destination is free during the rename.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn rename_without_replacing(path: &Path, destination: &Path) -> io::Result<()> {
+    use std::{ffi::CString, os::unix::ffi::OsStrExt};
+    let source = CString::new(path.as_os_str().as_bytes())?;
+    let destination = CString::new(destination.as_os_str().as_bytes())?;
+    #[cfg(target_os = "linux")]
+    let result = unsafe {
+        libc::renameat2(
+            libc::AT_FDCWD,
+            source.as_ptr(),
+            libc::AT_FDCWD,
+            destination.as_ptr(),
+            libc::RENAME_NOREPLACE,
+        )
+    };
+    #[cfg(target_os = "macos")]
+    let result =
+        unsafe { libc::renamex_np(source.as_ptr(), destination.as_ptr(), libc::RENAME_EXCL) };
+    if result == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn rename_without_replacing(path: &Path, destination: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
+    let source: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
+    let destination: Vec<_> = destination.as_os_str().encode_wide().chain([0]).collect();
+    if unsafe { MoveFileExW(source.as_ptr(), destination.as_ptr(), 0) } == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+fn rename_without_replacing(_path: &Path, _destination: &Path) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
 fn stage_and_replace(
     path: &Path,
     bytes: &[u8],
+    expected: Option<&[u8]>,
     commit: impl FnOnce(tempfile::TempPath, &Path, bool) -> io::Result<()>,
 ) -> io::Result<()> {
     let directory = path
         .parent()
         .ok_or_else(|| io::Error::other("Missing destination directory"))?;
+    let directory = if directory.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        directory
+    };
     let directory = directory.canonicalize()?;
     let path = directory.join(
         path.file_name()
@@ -306,6 +436,11 @@ fn stage_and_replace(
     );
     let path = path.as_path();
     let original = target(path)?;
+    if expected
+        .is_some_and(|bytes| original.as_ref().map(fs::Metadata::len) != Some(bytes.len() as u64))
+    {
+        return Err(changed_document());
+    }
     if original.is_some() {
         // Check actual write permission, including ACLs, without truncating the file.
         fs::OpenOptions::new().write(true).open(path)?;
@@ -322,12 +457,46 @@ fn stage_and_replace(
     if !same_target(original.as_ref(), target(path)?.as_ref()) {
         return Err(io::Error::other("The destination changed during the save."));
     }
+    if let Some(expected) = expected {
+        if !matches_bytes(path, expected)?
+            || !same_target(original.as_ref(), target(path)?.as_ref())
+        {
+            return Err(changed_document());
+        }
+    }
     commit(stage, path, original.is_some())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn rename_preserves_bytes_and_refuses_conflicts() {
+        let directory = tempfile::tempdir().unwrap();
+        let original = directory.path().join("குறிப்பு.txt");
+        let occupied = directory.path().join("occupied.md");
+        let destination = directory.path().join("குறிப்பு.md");
+        let bytes = "\u{feff}தமிழ்\r\nEnglish\n".as_bytes();
+        fs::write(&original, bytes).unwrap();
+        fs::write(&occupied, "existing").unwrap();
+
+        assert_eq!(
+            rename_document(&original, &occupied, bytes)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(fs::read(&occupied).unwrap(), b"existing");
+        assert!(rename_document(&original, &destination, b"old").is_err());
+        assert!(!destination.exists());
+        assert_eq!(fs::read(&original).unwrap(), bytes);
+
+        rename_document(&original, &destination, bytes).unwrap();
+        assert!(!original.exists());
+        assert_eq!(fs::read(&destination).unwrap(), bytes);
+    }
 
     #[test]
     fn legacy_unicode_fixtures_round_trip_and_convert_only_on_edit_with_permission() {
@@ -376,11 +545,39 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("shared.txt");
         fs::write(&path, b"external edit").unwrap();
-        assert!(replace_with_expected(&path, b"in editor", Some(b"original")).is_err());
+        assert!(replace_with_expected(&path, b"in editor", Some(b"original text")).is_err());
+        assert!(replace_with_expected(&path, b"in editor", Some(b"shorter")).is_err());
         assert_eq!(fs::read(&path).unwrap(), b"external edit");
         fs::remove_file(&path).unwrap();
         assert!(replace_with_expected(&path, b"in editor", Some(b"external edit")).is_err());
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn selected_reads_require_a_regular_file_within_the_limit() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("selected.txt");
+        fs::write(&path, b"1234").unwrap();
+        assert_eq!(read_regular(&path, 4).unwrap(), b"1234");
+        assert_eq!(
+            read_regular(&path, 3).unwrap_err().kind(),
+            io::ErrorKind::FileTooLarge
+        );
+        assert_eq!(
+            read_regular(directory.path(), 4).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+    }
+
+    #[test]
+    fn bare_relative_destination_can_be_saved() {
+        let file = tempfile::NamedTempFile::new_in(".")
+            .unwrap()
+            .into_temp_path();
+        fs::write(&file, b"previous").unwrap();
+        let path = Path::new(file.file_name().unwrap());
+        replace_with_expected(path, b"new", Some(b"previous")).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), b"new");
     }
 
     #[test]
@@ -474,7 +671,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("original.txt");
         fs::write(&path, b"previous").unwrap();
-        let error = stage_and_replace(&path, b"new", |stage, _, existed| {
+        let error = stage_and_replace(&path, b"new", None, |stage, _, existed| {
             assert!(existed);
             assert_eq!(fs::read(&stage).unwrap(), b"new");
             Err(io::Error::other("injected refusal"))

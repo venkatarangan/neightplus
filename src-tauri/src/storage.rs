@@ -78,22 +78,32 @@ impl Profile {
         })
     }
 
-    pub fn claim_document(&self, path: &Path) -> Option<std::sync::Arc<fs::File>> {
+    fn document_lock_file(&self, path: &Path, suffix: &str) -> io::Result<fs::File> {
         use std::hash::{Hash, Hasher};
         let key = document_key(path);
         let mut hash = std::collections::hash_map::DefaultHasher::new();
         key.hash(&mut hash);
         let directory = self.root.join("document-locks");
-        fs::create_dir_all(&directory).ok()?;
-        let file = fs::OpenOptions::new()
+        fs::create_dir_all(&directory)?;
+        fs::OpenOptions::new()
             .create(true)
             .truncate(false)
             .read(true)
             .write(true)
-            .open(directory.join(format!("{:016x}.lock", hash.finish())))
-            .ok()?;
+            .open(directory.join(format!("{:016x}{suffix}", hash.finish())))
+    }
+
+    pub fn claim_document(&self, path: &Path) -> Option<std::sync::Arc<fs::File>> {
+        let file = self.document_lock_file(path, ".lock").ok()?;
         file.try_lock().ok()?;
         Some(std::sync::Arc::new(file))
+    }
+
+    pub fn lock_document_write(&self, path: &Path) -> io::Result<fs::File> {
+        // The short write lock covers the final comparison and replacement across windows.
+        let file = self.document_lock_file(path, ".write.lock")?;
+        file.try_lock()?;
+        Ok(file)
     }
 
     pub fn checkpoint(&self, draft: &Draft) -> io::Result<()> {
@@ -214,12 +224,30 @@ impl Profile {
     }
 }
 
+pub fn same_document(first: &Path, second: &Path) -> bool {
+    if first == second || document_key(first) == document_key(second) {
+        return true;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let (Ok(first), Ok(second)) = (fs::metadata(first), fs::metadata(second)) else {
+            return false;
+        };
+        first.dev() == second.dev() && first.ino() == second.ino()
+    }
+    #[cfg(not(unix))]
+    {
+        false
+    }
+}
+
 pub fn document_key(path: &Path) -> String {
     let absolute = fs::canonicalize(path).unwrap_or_else(|_| {
         path.parent()
             .and_then(|parent| fs::canonicalize(parent).ok())
             .and_then(|parent| path.file_name().map(|name| parent.join(name)))
-            .unwrap_or_else(|| path.to_owned())
+            .unwrap_or_else(|| std::path::absolute(path).unwrap_or_else(|_| path.to_owned()))
     });
     let key = absolute.to_string_lossy();
     if cfg!(target_os = "windows") {
@@ -311,6 +339,39 @@ mod tests {
         assert!(secondary.claim_document(&file).is_none());
         drop(owner);
         assert!(secondary.claim_document(&file).is_some());
+    }
+
+    #[test]
+    fn write_lock_serializes_saves_across_windows_independently_of_ownership() {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("shared.txt");
+        let alias = directory.path().join(".").join("shared.txt");
+        fs::write(&file, "current text").unwrap();
+        assert!(same_document(&file, &alias));
+        assert!(!same_document(&file, &directory.path().join("other.txt")));
+        let primary = Profile::open(directory.path().into()).unwrap();
+        let secondary = Profile::secondary(directory.path().into()).unwrap();
+        let _owner = primary.claim_document(&file).unwrap();
+        let write = secondary.lock_document_write(&alias).unwrap();
+        assert!(primary.lock_document_write(&file).is_err());
+        drop(write);
+        assert!(primary.lock_document_write(&file).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn destination_comparison_detects_aliases() {
+        let directory = tempfile::tempdir().unwrap();
+        let parent = directory.path().join("writing");
+        let alias = directory.path().join("alias");
+        fs::create_dir(&parent).unwrap();
+        std::os::unix::fs::symlink(&parent, &alias).unwrap();
+        let file = parent.join("shared.txt");
+        let hard_link = parent.join("alias.txt");
+        fs::write(&file, "current text").unwrap();
+        fs::hard_link(&file, &hard_link).unwrap();
+        assert!(same_document(&file, &alias.join("shared.txt")));
+        assert!(same_document(&file, &hard_link));
     }
 
     #[test]

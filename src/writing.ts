@@ -53,6 +53,37 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 export const SAVE_INTERVALS = [0, 2, 5, 15, 30];
 
+export function externalAddress(value: string, protocols: readonly string[]): boolean {
+  try {
+    const url = new URL(value);
+    return protocols.includes(url.protocol) && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+export function externalLink(href: string): boolean {
+  return externalAddress(href, ['http:', 'https:', 'mailto:']);
+}
+
+export function isMarkdown(name: string): boolean {
+  return /\.(md|markdown)$/i.test(name);
+}
+
+export function documentFilename(value: string, extension?: 'txt' | 'md'): string {
+  const name = value.trim();
+  const dot = name.lastIndexOf('.');
+  const suffix = dot > 0 ? name.slice(dot + 1) : '';
+  const stem = (dot > 0 ? name.slice(0, dot) : name).trimEnd().replace(/[. ]+$/, '');
+  const filename = `${stem}.${extension ?? (/^(txt|md|markdown)$/i.test(suffix) ? suffix : 'txt')}`;
+  if (!stem || /[\u0000-\u001f\u007f-\u009f<>:"/\\|?*]/.test(name)
+      || /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\s*\.|$)/i.test(stem)
+      || new TextEncoder().encode(filename).length > 255) {
+    throw new Error('Enter a valid file name for a text or Markdown document.');
+  }
+  return filename;
+}
+
 export function settingsFrom(value: unknown): Settings {
   const data = (value && typeof value === 'object' ? value : {}) as Partial<Settings>;
   const number = (value: unknown, minimum: number, maximum: number, fallback: number) =>
@@ -60,12 +91,8 @@ export function settingsFrom(value: unknown): Settings {
   const color = (value: unknown, fallback: string) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
   const string = (value: unknown) => typeof value === 'string' && value.length <= 160 ? value : '';
   const boolean = (value: unknown, fallback: boolean) => typeof value === 'boolean' ? value : fallback;
-  const url = (value: unknown, fallback: string) => {
-    try {
-      if (typeof value === 'string' && /^https?:$/.test(new URL(value).protocol)) return value;
-    } catch { /* Use the built-in search service. */ }
-    return fallback;
-  };
+  const url = (value: unknown, fallback: string) =>
+    typeof value === 'string' && externalAddress(value, ['http:', 'https:']) ? value : fallback;
   return {
     font: typeof data.font === 'string' && data.font.trim() && data.font.length <= 100 ? data.font.trim() : DEFAULT_SETTINGS.font,
     size: number(data.size, 6, 100, DEFAULT_SETTINGS.size),
@@ -101,19 +128,48 @@ export function settingsFrom(value: unknown): Settings {
 const words = new Intl.Segmenter('ta', { granularity: 'word' });
 const characters = new Intl.Segmenter('ta', { granularity: 'grapheme' });
 
+export function graphemeCount(text: string) {
+  let count = 0;
+  for (const _ of characters.segment(text)) count++;
+  return count;
+}
+
+export function graphemeStarts(text: string) {
+  const starts: number[] = [];
+  for (const part of characters.segment(text)) starts.push(part.index);
+  starts.push(text.length);
+  return starts;
+}
+
+export function lineStarts(text: string) {
+  const starts = [0];
+  for (let index = text.indexOf('\n'); index >= 0; index = text.indexOf('\n', index + 1)) starts.push(index + 1);
+  return starts;
+}
+
 export function counts(text: string) {
   let wordCount = 0;
-  let characterCount = 0;
   for (const word of words.segment(text)) if (word.isWordLike) wordCount++;
-  for (const _ of characters.segment(text)) characterCount++;
-  return { wordCount, characterCount };
+  return { wordCount, characterCount: graphemeCount(text) };
+}
+
+function locateLine(text: string, offset: number) {
+  let line = 1;
+  let start = 0;
+  for (let index = text.indexOf('\n'); index >= 0 && index < offset; index = text.indexOf('\n', start)) {
+    line++;
+    start = index + 1;
+  }
+  return { line, start };
+}
+
+export function lineNumber(text: string, offset: number) {
+  return locateLine(text, offset).line;
 }
 
 export function position(text: string, offset: number) {
-  const previousLines = text.slice(0, offset).split('\n');
-  let column = 1;
-  for (const _ of characters.segment(previousLines.at(-1) ?? '')) column++;
-  return { line: previousLines.length, column };
+  const { line, start } = locateLine(text, offset);
+  return { line, column: graphemeCount(text.slice(start, offset)) + 1 };
 }
 
 export function offsetForLine(text: string, line: number): number | null {

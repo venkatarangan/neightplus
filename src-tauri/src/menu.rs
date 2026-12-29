@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use tauri::{
     menu::{
-        CheckMenuItem, CheckMenuItemBuilder, MenuBuilder, MenuItem, MenuItemBuilder,
-        PredefinedMenuItem, SubmenuBuilder,
+        CheckMenuItem, CheckMenuItemBuilder, MenuBuilder, MenuItem, MenuItemBuilder, MenuItemKind,
+        PredefinedMenuItem, Submenu, SubmenuBuilder,
     },
     App, Manager, Result, Wry,
 };
@@ -51,8 +51,8 @@ const EDIT: &[Entry] = &[
     R("selectAll"),
     A("dateTime", "Time/Date", "F5"),
     D,
-    A("collapseLines", "Collapse Blank Lines", ""),
-    A("insertLines", "Insert Blank Lines", ""),
+    A("collapseLines", "Collapse Blank Lines", "CmdOrCtrl+Shift+C"),
+    A("insertLines", "Insert Blank Lines", "CmdOrCtrl+Shift+Enter"),
     D,
     A("normalize", "Normalize Unicode (NFC)", ""),
 ];
@@ -157,6 +157,7 @@ const HELP: &[Entry] = &[
     A("writer", "Writer (சொல்வெளி) Mode", ""),
     A("techie", "Techie (நுட்பர்) Mode", ""),
     D,
+    A("shortcuts", "Keyboard Shortcuts…", ""),
     A("debug", "Debug Info", ""),
     D,
     A("github", "NeightPlus on GitHub", ""),
@@ -168,6 +169,7 @@ const FORMAT: &[Entry] = &[A("font", "Font…", ""), C("wrap", "Word Wrap", "")]
 pub struct MenuState {
     checks: HashMap<&'static str, CheckMenuItem<Wry>>,
     export: Option<MenuItem<Wry>>,
+    markdown: Option<Submenu<Wry>>,
 }
 
 impl MenuState {
@@ -188,13 +190,41 @@ impl MenuState {
                 export.set_text(label)?;
             }
         }
+        if let Some(menu) = &self.markdown {
+            if menu.is_enabled()? != markdown {
+                set_submenu_enabled(menu, markdown)?;
+            }
+        }
         Ok(())
     }
 }
 
+fn set_submenu_enabled(menu: &Submenu<Wry>, enabled: bool) -> Result<()> {
+    // Update child items so their native accelerators follow the same setting.
+    for item in menu.items()? {
+        match item {
+            MenuItemKind::MenuItem(action) => action.set_enabled(enabled)?,
+            MenuItemKind::Check(action) => action.set_enabled(enabled)?,
+            MenuItemKind::Submenu(submenu) => set_submenu_enabled(&submenu, enabled)?,
+            _ => {}
+        }
+    }
+    menu.set_enabled(enabled)
+}
+
+// Windows routes application shortcuts through the focused WebView. Keep
+// native menu hints without registering a second Win32 accelerator handler.
+fn menu_label(title: &str, shortcut: &str) -> String {
+    if cfg!(windows) && !shortcut.is_empty() {
+        format!("{title}\t{}", shortcut.replace("CmdOrCtrl", "Ctrl"))
+    } else {
+        title.to_owned()
+    }
+}
+
 fn item(app: &App, id: &str, title: &str, shortcut: &str) -> Result<MenuItem<Wry>> {
-    let mut item = MenuItemBuilder::with_id(id, title);
-    if !shortcut.is_empty() {
+    let mut item = MenuItemBuilder::with_id(id, menu_label(title, shortcut));
+    if !cfg!(windows) && !shortcut.is_empty() {
         item = item.accelerator(shortcut);
     }
     item.build(app)
@@ -219,8 +249,8 @@ fn submenu(
                 menu.item(&action)
             }
             C(id, label, shortcut) => {
-                let mut builder = CheckMenuItemBuilder::with_id(*id, label);
-                if !shortcut.is_empty() {
+                let mut builder = CheckMenuItemBuilder::with_id(*id, menu_label(label, shortcut));
+                if !cfg!(windows) && !shortcut.is_empty() {
                     builder = builder.accelerator(shortcut);
                 }
                 let action = builder.build(app)?;
@@ -278,7 +308,11 @@ pub fn install(app: &App) -> Result<()> {
         (settings, SETTINGS),
         (help, HELP),
     ] {
-        menu = menu.item(&submenu(app, label, entries, &mut state)?);
+        let entry = submenu(app, label, entries, &mut state)?;
+        if label == markdown {
+            state.markdown = Some(entry.clone());
+        }
+        menu = menu.item(&entry);
     }
     app.set_menu(menu.build()?)?;
     app.manage(state);

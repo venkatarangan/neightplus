@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { blankLines, ControlTaps, decodeEscapes, editorMetrics, layoutPair, markdownEdit, modeSettings, occurrences, wordAt } from './parity.ts';
+import { blankLines, ControlTaps, decodeEscapes, editorMetrics, layoutPair, markdownEdit, modeSettings, occurrences, visibleWords, wordAt } from './parity.ts';
 import { DEFAULT_SETTINGS, settingsFrom } from './writing.ts';
 import { markdownHtml } from './markdown.ts';
 
@@ -38,7 +38,10 @@ test('presets and metrics preserve Tamil type and configurable status', () => {
   assert.deepEqual([techie.font, techie.lineNumbers, techie.partialWords, techie.resume], ['Nirmala UI', true, true, true]);
   assert.deepEqual(settingsFrom(writer), writer);
   assert.deepEqual(editorMetrics('தமிழ். English!'), { tamil: 1, english: 1, other: 0, sentences: 2, total: 2 });
+  assert.deepEqual(editorMetrics('தமிழ். English!', { words: true, sentences: false, classify: false }),
+    { tamil: 0, english: 0, other: 0, sentences: 0, total: 2 });
   assert.equal(wordAt('வணக்கம் there', 2)?.segment, 'வணக்கம்');
+  assert.deepEqual(visibleWords('கி 😀 book'), [{ index: 0, length: 2 }, { index: 6, length: 4 }]);
   assert.deepEqual(occurrences('தமிழ் தமிழில் தமிழ்', 'தமிழ்'), [0, 14]);
 });
 

@@ -1,6 +1,6 @@
 {
   "productName": "NeightPlus",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "identifier": "io.github.venkatarangan.neightplus",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -17,6 +17,7 @@
         "height": 700,
         "minWidth": 330,
         "minHeight": 290,
+        "browserAcceleratorKeys": false,
         "dragDropEnabled": true
       }
     ],

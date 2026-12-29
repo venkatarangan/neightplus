@@ -1,0 +1,26 @@
+# NeightPlus handover
+
+## Current request
+
+Keep only the latest local build. Review the recent code changes with Sol. Rewrite the README, documentation and user guides as concise, standalone NeightPlus materials, acknowledging Neight near the top. Explain the origin and the move to a web framework and WebView for Unicode and text shaping. Generate a social preview. Capture screenshots using the text in the reference Neight screenshot, changing the app name to NeightPlus. Commit and publish the work.
+
+This handover contains project information only. Update its status as the work proceeds.
+
+## Work from this session
+
+- Modernized the editor, toolbar and status bar and repaired keyboard shortcut routing. The shortcut card groups commands by menu and uses platform-appropriate modifiers.
+- Added inline filename editing and text/Markdown switching, a New Window toolbar button and shortcuts for inserting and collapsing blank lines.
+- Added whole-document text sharing to the editor context menu with a 50,000-byte UTF-8 limit. Native share implementations exist for Windows and macOS.
+- Updated About and made the filename area flexible for long Unicode names.
+- Windows was previously tested successfully by the user. The most recent context-menu and sharing update still needs Windows desktop testing. macOS native shortcuts, sharing and sandboxed renaming need desktop testing.
+- Sol reviewed the latest changes and identified a Markdown preview context-menu issue. The preview menu was corrected and covered by a browser smoke check.
+- The latest Windows standalone executable is under the NeightPlus-Windows-preview folder. Browser smoke checks, 63 JavaScript tests, 19 Rust tests and Windows cross-compilation passed. macOS modules were cross-checked, but the full macOS app was not built in this environment.
+- The README, site and guides were shortened and updated for a standalone application. New writing and Markdown screenshots use the supplied reference text. A new social preview is in the site assets.
+
+## Publishing
+
+Version 0.4.2 is prepared for the latest Windows standalone release. The public macOS 0.4.1 download predates these changes. Check the branch, generated assets, documentation links, and release status when continuing work. A source-code push does not itself publish new application binaries.
+
+## User preferences
+
+Use Sol for a quick review. Keep documentation short and direct. Treat NeightPlus as a standalone application. Keep the handover directory free of personal information, local usernames, credentials and machine-specific paths.

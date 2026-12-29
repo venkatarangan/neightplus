@@ -2,18 +2,19 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { InstalledPdfFace, PdfVariant } from './pdf-fonts';
 import { version } from '../package.json';
-import appIcon from '../src-tauri/icons/icon.png?inline';
 import { Controller, type Action, type Document, type Draft, type SaveState } from './controller';
-import { externalLink, isMarkdown, markdownHtml, type ImageData } from './markdown';
+import type { ImageData } from './markdown';
 import { Decorations } from './decorations';
 import { options, popover } from './options';
 import { appearanceSettings, fontSettings, languageSettings, readingSettings, writingFolders, type Keyboards } from './preferences';
-import { blankLines, ControlTaps, decodeEscapes, editorMetrics, layoutPair, markdownEdit, modeSettings, readTime, wordAt, type Layout } from './parity';
+import { blankLines, ControlTaps, decodeEscapes, layoutPair, markdownEdit, modeSettings, wordAt, type Layout } from './parity';
 import {
-  DEFAULT_SETTINGS, STATUS_FIELDS, counts, findLiteral, matchesLiteral, offsetForLine,
-  position, replaceLiteral, settingsFrom, type Settings,
+  DEFAULT_SETTINGS, STATUS_FIELDS, documentFilename, externalLink, graphemeCount, isMarkdown, findLiteral, matchesLiteral, offsetForLine,
+  lineNumber, replaceLiteral, settingsFrom, type Settings,
 } from './writing';
-import './style.css';
+import { bindings, shortcut, shortcutLabel } from './shortcuts';
+import { shareDocument } from './share';
+import { EditorStatistics } from './statistics';
 
 function element<T extends HTMLElement>(id: string) {
   return document.getElementById(id) as T;
@@ -29,6 +30,11 @@ const matchCase = element<HTMLInputElement>('match-case');
 const preview = element('preview');
 const splitter = element('splitter');
 const retry = element<HTMLButtonElement>('retry-save');
+const filename = element<HTMLButtonElement>('filename');
+const renameForm = element<HTMLFormElement>('rename-form');
+const renameName = element<HTMLInputElement>('rename-name');
+const renameType = element<HTMLSelectElement>('rename-type');
+const renameError = element('rename-error');
 const storageKey = 'neightplus.settings.v1';
 const projectUrl = 'https://github.com/venkatarangan/neightplus';
 const mac = /Mac/.test(navigator.platform);
@@ -47,7 +53,10 @@ let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 let previewTimer: ReturnType<typeof setTimeout> | undefined;
 let nextAutoSave = Date.now() + settings.autosave * 60_000;
 let zoom = 0;
-let currentCounts: { text: string; values: ReturnType<typeof counts>; metrics: ReturnType<typeof editorMetrics> } | undefined;
+const statistics = new EditorStatistics(() => new Worker(new URL('./statistics.ts', import.meta.url), { type: 'module' }));
+let statsGeneration = 0;
+const findButton = document.querySelector<HTMLButtonElement>('[data-action="find"]')!;
+const previewButton = document.querySelector<HTMLButtonElement>('[data-action="preview"]')!;
 let scrollTimer: ReturnType<typeof setTimeout> | undefined;
 let priorFindFocus: HTMLInputElement = findInput;
 let nativeMenu = '';
@@ -57,6 +66,7 @@ const taps = new ControlTaps();
 const spacingCodes: Record<string, number> = { spacing12: 1.2, spacing15: 1.5, spacing175: 1.75, spacing20: 2, spacing30: 3 };
 const markdownActions = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'unordered', 'ordered', 'checkbox', 'emphasis',
   'strong', 'strongEmphasis', 'highlight', 'strike', 'quote', 'codeBlock', 'rule', 'table']);
+const markdownOnly = new Set([...markdownActions, 'insertImage', 'insertLink', 'preview', 'refreshPreview']);
 
 
 function loadSettings(): Settings {
@@ -68,7 +78,7 @@ function applySettings() {
   const root = document.documentElement;
   root.dataset.appearance = settings.appearance;
   const font = settings.font === 'System' ? 'system-ui' : JSON.stringify(settings.font);
-  root.style.setProperty('--paper-font', `${font}, "Tamil Sangam MN", "Nirmala UI", Latha, sans-serif`);
+  root.style.setProperty('--paper-font', `${font}, "Tamil Sangam MN", "Nirmala UI", Latha, "Noto Tamil", sans-serif`);
   root.style.setProperty('--text-size', `${Math.max(6, Math.min(100, settings.size + zoom))}px`);
   root.style.setProperty('--font-weight', String(settings.weight));
   root.style.setProperty('--font-style', settings.italic ? 'italic' : 'normal');
@@ -76,6 +86,7 @@ function applySettings() {
   root.style.setProperty('--custom-foreground', settings.foreground);
   root.style.setProperty('--margin', `${settings.margin}%`);
   root.style.setProperty('--leading', String(settings.spacing));
+  element('words').setAttribute('aria-pressed', String(settings.wordIndex));
   textarea.wrap = settings.wrap ? 'soft' : 'off';
   textarea.toggleAttribute('data-hide-scrollbar', settings.autoHideScrollbar);
   document.getElementById('gutter')!.hidden = !settings.lineNumbers;
@@ -144,15 +155,25 @@ function ask(heading: string, text: string, choices: [string, string][]) {
 function display(name: string, dirty: boolean, state: SaveState) {
   if (lastName !== name) {
     lastName = name;
-    if (!isMarkdown(name)) setPreview(false);
+    filename.textContent = name;
+    filename.title = `Rename ${name}`;
+    const markdown = isMarkdown(name);
+    for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-action]')) {
+      if (markdownOnly.has(button.dataset.action!)) button.disabled = !markdown;
+    }
+    if (!markdown) setPreview(false);
     else schedulePreview();
   }
+  element('welcome').hidden = Boolean(controller.document || dirty || textarea.value);
   const label = element('state');
+  label.toggleAttribute('data-dirty', dirty);
+  label.toggleAttribute('data-saved', Boolean(controller.document && !dirty));
   const failure = state.protectionFailure || state.failure;
   label.toggleAttribute('data-failure', Boolean(failure));
   const saving = state.failure && dirty;
-  label.textContent = state.protectionFailure ? 'Recovery copy could not be updated' : saving ? 'Not saved yet' :
-    state.recovered ? 'Recovered draft · Unsaved' : dirty ? 'Unsaved changes' : name === 'Untitled' ? 'New document' : 'Saved';
+  const status = state.protectionFailure ? 'Recovery copy could not be updated' : saving ? 'Not saved yet' :
+    state.recovered ? 'Recovered draft · Unsaved' : dirty ? 'Unsaved changes' : controller.document ? 'Saved' : 'New document';
+  if (label.textContent !== status) label.textContent = status;
   label.title = failure;
   retry.hidden = !saving;
   retry.disabled = controller.busy;
@@ -190,6 +211,12 @@ const controller = new Controller({
     textarea.replaceWith(fresh);
     textarea = fresh;
     images = Object.create(null);
+    clearTimeout(previewTimer);
+    preview.replaceChildren();
+    preview.scrollTop = 0;
+    hideFind();
+    findInput.value = replaceInput.value = '';
+    findStatus('');
     selection = undefined;
     wireTextarea();
     if (!controller.busy) textarea.focus({ preventScroll: true });
@@ -220,6 +247,7 @@ const controller = new Controller({
 }, {
   pick: external => invoke<Document | null>('pick', { external }),
   activate: id => invoke('activate', { id }),
+  rename: (id, name) => invoke('rename_document', { id, name }),
   save: (text, saveAs, convert, background, suggested) => invoke<Document | null>('save', { request: { text, saveAs, convert, background, suggested } }),
   finish: approved => invoke('finish', { approved }),
 }, {
@@ -227,37 +255,90 @@ const controller = new Controller({
   clear: () => invoke('clear_recovery'),
 });
 
+function showRenameError(error?: unknown) {
+  renameError.hidden = error === undefined;
+  renameError.textContent = error === undefined ? '' : message(error);
+}
+
+function closeRename(focus: boolean) {
+  renameForm.hidden = true;
+  filename.setAttribute('aria-expanded', 'false');
+  if (focus) filename.focus({ preventScroll: true });
+}
+
+filename.addEventListener('click', () => {
+  if (booting || toolBusy || composing || controller.busy) return;
+  if (!renameForm.hidden) { closeRename(true); return; }
+  const name = controller.name;
+  renameName.value = name === 'Untitled' && !controller.document ? 'Untitled.txt' : name;
+  renameType.value = isMarkdown(name) ? 'md' : 'txt';
+  showRenameError();
+  renameForm.hidden = false;
+  filename.setAttribute('aria-expanded', 'true');
+  renameName.focus({ preventScroll: true });
+  const dot = renameName.value.lastIndexOf('.');
+  renameName.setSelectionRange(0, dot > 0 ? dot : renameName.value.length);
+});
+renameName.addEventListener('input', () => {
+  showRenameError();
+  renameType.value = isMarkdown(renameName.value.trim()) ? 'md' : 'txt';
+});
+renameType.addEventListener('change', () => {
+  try {
+    renameName.value = documentFilename(renameName.value, renameType.value === 'md' ? 'md' : 'txt');
+    showRenameError();
+  } catch (error) {
+    showRenameError(error);
+    renameType.value = isMarkdown(renameName.value.trim()) ? 'md' : 'txt';
+    renameName.focus();
+  }
+});
+element('rename-cancel').addEventListener('click', () => { if (!controller.busy) closeRename(true); });
+renameForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (toolBusy || controller.busy) return;
+  const submit = renameForm.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  try {
+    const name = documentFilename(renameName.value);
+    toolBusy = true;
+    renameName.readOnly = renameType.disabled = submit.disabled = true;
+    await controller.rename(name);
+    if (!renameForm.hidden) closeRename(true);
+  } catch (error) {
+    if (renameForm.hidden) notice(error);
+    else showRenameError(error);
+  } finally {
+    toolBusy = false;
+    renameName.readOnly = renameType.disabled = submit.disabled = false;
+    if (!renameForm.hidden) renameName.focus({ preventScroll: true });
+    flushDeferred();
+  }
+});
+document.addEventListener('pointerdown', event => {
+  const target = event.target as Node;
+  if (!renameForm.hidden && !controller.busy && !renameForm.contains(target) && !filename.contains(target)) closeRename(false);
+});
+
 function scheduleStats() {
   decorations.schedule();
+  const generation = ++statsGeneration;
   clearTimeout(statsTimer);
-  statsTimer = setTimeout(() => {
-    const text = textarea.value;
-    const selected = text.slice(textarea.selectionStart, textarea.selectionEnd);
-    if (currentCounts?.text !== text) currentCounts = { text, values: counts(text), metrics: editorMetrics(text) };
-    const total = currentCounts;
-    const selection = selected ? { counts: counts(selected), metrics: editorMetrics(selected) } : null;
-    const offset = textarea.selectionDirection === 'backward' ? textarea.selectionStart : textarea.selectionEnd;
-    const caret = position(text, offset);
-    const labels = {
-      Words: `Words: ${selection ? `${selection.counts.wordCount} of ` : ''}${total.values.wordCount}`,
-      Sentences: `Sentences: ${selection ? `${selection.metrics.sentences} of ` : ''}${total.metrics.sentences}`,
-      Characters: `Chars: ${selection ? `${selection.counts.characterCount} of ` : ''}${total.values.characterCount}`,
-      Line: `Ln ${caret.line}`, Column: `Col ${caret.column}`,
-    };
-    for (const name of STATUS_FIELDS) {
+  statsTimer = setTimeout(async () => {
+    const labels = await statistics.labels(textarea.value, textarea.selectionStart, textarea.selectionEnd,
+      textarea.selectionDirection, settings);
+    if (!labels || generation !== statsGeneration) return;
+    for (const name of [...STATUS_FIELDS, 'Reading'] as const) {
       const field = element(name.toLowerCase());
-      field.textContent = labels[name];
-      field.hidden = !settings.status[name];
+      const value = labels[name];
+      if (value !== undefined && field.textContent !== value) field.textContent = value;
+      field.hidden = value === undefined;
     }
-    const reading = element('reading');
-    reading.hidden = !settings.reading;
-    reading.textContent = `Read${selection ? ' (sel)' : ''}: ${readTime(selection?.metrics ?? total.metrics, settings)}`;
   }, 100);
 }
 
 function wireTextarea() {
   textarea.addEventListener('input', () => {
-    if (composing) return;
+    if (composing) { element('welcome').hidden = true; return; }
     controller.refresh();
     schedulePreview();
   });
@@ -268,7 +349,6 @@ function wireTextarea() {
     scrollTimer = setTimeout(() => textarea.removeAttribute('data-scrolling'), 600);
     decorations.schedule();
   });
-  textarea.addEventListener('contextmenu', contextMenu);
   let singleClick = 0;
   textarea.addEventListener('click', event => {
     if (event.detail === 1) singleClick = textarea.selectionStart;
@@ -276,7 +356,9 @@ function wireTextarea() {
     const part = wordAt(textarea.value, singleClick);
     if (part?.isWordLike) {
       textarea.setSelectionRange(part.index, part.index + part.segment.length);
-      void searchWord('google', part.segment).catch(notice);
+      // A triple click is also a common way to select text. Ask before
+      // sharing a word from a local document with the configured service.
+      dispatch('confirmSearch');
     }
   });
   textarea.addEventListener('compositionstart', () => { composing = true; taps.reset(); });
@@ -305,6 +387,7 @@ function showFind(replace: boolean) {
     if (selected && !selected.includes('\n')) findInput.value = selected.replaceAll('\\', '\\\\');
   }
   findPanel.hidden = false;
+  findButton.setAttribute('aria-expanded', 'true');
   setReplace(replace);
   findStatus('');
   findInput.focus();
@@ -313,7 +396,8 @@ function showFind(replace: boolean) {
 
 function hideFind() {
   findPanel.hidden = true;
-  textarea.focus();
+  findButton.setAttribute('aria-expanded', 'false');
+  if (!controller.busy) textarea.focus();
 }
 
 function selectRange(start: number, end = start) {
@@ -385,8 +469,8 @@ function replaceAll() {
 
 async function goTo() {
   const field = goToDialog.querySelector('input')!;
-  field.max = String(textarea.value.split('\n').length);
-  field.value = String(position(textarea.value, textarea.selectionStart).line);
+  field.max = String(lineNumber(textarea.value, textarea.value.length));
+  field.value = String(lineNumber(textarea.value, textarea.selectionStart));
   if (await waitForClose(goToDialog) !== 'go') return;
   const offset = offsetForLine(textarea.value, Number(field.value));
   if (offset !== null) selectRange(offset);
@@ -404,12 +488,27 @@ async function searchWord(service: 'google' | 'sorkuvai', word = activeWord()) {
 }
 
 function contextMenu(event: MouseEvent) {
-  if (composing) return;
   event.preventDefault();
+  if (composing) return;
+  if ((event.target as Element).closest('#preview-pane')) {
+    const selected = window.getSelection();
+    const range = selected?.rangeCount && !selected.isCollapsed ? selected.getRangeAt(0).cloneRange() : null;
+    const items: [string, () => void][] = [['Share…', () => dispatch('share')]];
+    if (range && preview.contains(range.commonAncestorContainer)) {
+      items.push(['Copy', () => {
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        document.execCommand('copy');
+      }]);
+    }
+    popover('context-actions', event.clientX, event.clientY, items);
+    return;
+  }
   const chosen = activeWord();
-  const items: [string, () => void][] = [];
+  const items: [string, () => void][] = [['Share…', () => dispatch('share')]];
   if (chosen) {
-    const label = Array.from(chosen).slice(0, 45).join('');
+    const label = Array.from(chosen.slice(0, 90)).slice(0, 45).join('');
     if (!/\s/.test(chosen)) items.push([`Search Sorkuvai for “${label}”`, () => { void searchWord('sorkuvai', chosen).catch(notice); }]);
     items.push([`Search Google for “${label}”`, () => { void searchWord('google', chosen).catch(notice); }]);
   }
@@ -481,7 +580,7 @@ async function showDebug() {
     `Line numbers: ${settings.lineNumbers ? 'On' : 'Off'} · Word indices: ${settings.wordIndex ? 'On' : 'Off'} · Partial words: ${settings.partialWords ? 'On' : 'Off'}`,
     `Auto-hide scrollbar: ${settings.autoHideScrollbar ? 'On' : 'Off'} · Resume last file: ${settings.resume ? 'On' : 'Off'}`,
     `Status counters: ${STATUS_FIELDS.filter(name => settings.status[name]).join(', ') || 'None'}`,
-    `Document: ${controller.dirty ? 'Unsaved changes' : 'Clean'} · ${counts(textarea.value).characterCount} characters`,
+    `Document: ${controller.dirty ? 'Unsaved changes' : 'Clean'} · ${graphemeCount(textarea.value)} characters`,
     `File encoding: ${controller.document?.legacy ?? 'UTF-8'}${controller.document?.mixed ? ' · mixed line endings' : ''}`,
     `Window: ${innerWidth} × ${innerHeight} · scale ${devicePixelRatio}`,
     `Display: ${screen.width} × ${screen.height} CSS pixels`,
@@ -549,7 +648,7 @@ async function showDebug() {
 
 async function showAbout() {
   const dialog = element<HTMLDialogElement>('about');
-  element<HTMLImageElement>('about-icon').src = appIcon;
+  element<HTMLImageElement>('about-icon').src = (await import('../src-tauri/icons/icon.png?inline')).default;
   element('about-version').textContent = `Version ${version} · ${mac ? 'WebKit WKWebView' : 'Microsoft Edge WebView2 on Windows'}`;
   for (const link of dialog.querySelectorAll<HTMLButtonElement>('[data-project-link]')) {
     link.onclick = () => { void invoke('open_external', { url: projectUrl + link.dataset.projectLink }).catch(notice); };
@@ -582,22 +681,39 @@ async function insertReference(image: boolean) {
   }
 }
 
-function renderPreview() {
+function manualPreview(manual: boolean) {
+  preview.toggleAttribute('data-manual', manual);
+  element('manual').hidden = !manual;
+}
+
+async function renderPreview() {
+  clearTimeout(previewTimer);
   if (preview.hidden) return;
-  preview.innerHTML = markdownHtml(textarea.value, images);
+  manualPreview(false);
+  try {
+    const source = textarea;
+    const { markdownHtml } = await import('./markdown');
+    if (source !== textarea || preview.hidden || preview.hasAttribute('data-manual')) return;
+    preview.innerHTML = markdownHtml(source.value, images);
+  } catch (error) {
+    preview.replaceChildren();
+    notice(error);
+  }
 }
 
 function schedulePreview() {
-  if (preview.hidden) return;
-  if (textarea.value.length > 200_000) { preview.dataset.manual = 'true'; return; }
-  delete preview.dataset.manual;
   clearTimeout(previewTimer);
+  if (preview.hidden) return;
+  if (textarea.value.length > 200_000) { manualPreview(true); return; }
+  manualPreview(false);
   previewTimer = setTimeout(renderPreview, 160);
 }
 
 function setPreview(open: boolean) {
-  preview.hidden = splitter.hidden = !open;
-  if (open) renderPreview();
+  preview.hidden = splitter.hidden = element('preview-pane').hidden = !open;
+  previewButton.setAttribute('aria-pressed', String(open));
+  clearTimeout(previewTimer);
+  if (open) void renderPreview();
   else preview.replaceChildren();
   syncMenu();
 }
@@ -691,6 +807,7 @@ function dispatch(action: string) {
 }
 
 async function command(action: string) {
+  if (markdownOnly.has(action) && !isMarkdown(controller.name)) return;
   if (markdownActions.has(action)) {
     const edit = markdownEdit(textarea.value, textarea.selectionStart, textarea.selectionEnd, action);
     if (edit) {
@@ -717,7 +834,15 @@ async function command(action: string) {
       if (contents) editText(contents);
       break;
     }
+    case 'confirmSearch': {
+      const word = activeWord();
+      const host = new URL(settings.googlePrefix).hostname;
+      if (word && await ask('Search the web?', `Send “${word}” to ${host} in your browser?`,
+        [['cancel', 'Cancel'], ['search', 'Search']]) === 'search') await searchWord('google', word);
+      break;
+    }
     case 'searchWeb': await searchWord('google'); break;
+    case 'share': await shareDocument(textarea.value).catch(notice); break;
     case 'collapseLines': case 'insertLines': {
       const selected = textarea.selectionStart !== textarea.selectionEnd;
       const start = selected ? textarea.selectionStart : 0;
@@ -740,10 +865,12 @@ async function command(action: string) {
       applySettings();
       break;
     case 'preview':
-      if (isMarkdown(controller.name)) setPreview(Boolean(preview.hidden));
-      else { notice('Open or save a .md or .markdown file to enable preview.'); syncMenu(); }
+      setPreview(Boolean(preview.hidden));
       break;
-    case 'refreshPreview': delete preview.dataset.manual; renderPreview(); break;
+    case 'refreshPreview':
+      if (preview.hidden) setPreview(true);
+      else await renderPreview();
+      break;
     case 'insertImage': await insertReference(true); break;
     case 'insertLink': await insertReference(false); break;
     case 'exportPdf': await exportPdf(); break;
@@ -777,15 +904,74 @@ async function command(action: string) {
       notice('Saved the current settings as a mode preset.');
       break;
     case 'writer': case 'techie': await applyMode(action); break;
+    case 'shortcuts': await waitForClose(element<HTMLDialogElement>('shortcuts')); break;
     case 'debug': await showDebug(); break;
     case 'github': await invoke('open_external', { url: projectUrl }); break;
     case 'about': await showAbout(); break;
   }
 }
 
+for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-action]')) {
+  const action = button.dataset.action!;
+  const keys = shortcutLabel(action, mac);
+  const label = button.getAttribute('aria-label') ?? button.textContent;
+  if (label) button.title = keys ? `${label} (${keys})` : label;
+  button.addEventListener('click', () => {
+    textarea.focus({ preventScroll: true });
+    dispatch(action);
+  });
+}
+element('welcome').querySelector('kbd')!.textContent = shortcutLabel('open', mac);
+const shortcutGroups: [string, string[]][] = [
+  ['File', ['new', 'newWindow', 'open', 'save', 'saveAs']],
+  ['Edit', ['find', 'findNext', 'findPrevious', 'replace', 'goTo', 'searchWeb', 'plainPaste', 'dateTime', 'collapseLines', 'insertLines']],
+  ['Markdown', ['preview', 'refreshPreview', 'strong', 'emphasis', 'strongEmphasis', 'codeBlock', 'insertLink', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']],
+  ['View', ['lineNumbers', 'wordIndex', 'zoomIn', 'zoomOut', 'zoomReset']],
+  ['Settings', ['layout1', 'layout2']],
+  ['Help', ['shortcuts']],
+];
+const frequentShortcuts = new Set(['new', 'open', 'save', 'saveAs', 'find', 'replace', 'plainPaste', 'preview', 'strong', 'emphasis']);
+element('bindings').replaceChildren(...shortcutGroups.map(([title, actions]) => {
+  const section = document.createElement('section');
+  const heading = document.createElement('h2');
+  heading.textContent = title;
+  section.append(heading);
+  for (const action of actions) {
+    const binding = bindings.find(([id]) => id === action);
+    if (!binding) continue;
+    const row = document.createElement('div');
+    const label = document.createElement(frequentShortcuts.has(action) ? 'strong' : 'span');
+    const keys = document.createElement('kbd');
+    label.textContent = binding[1];
+    keys.textContent = shortcutLabel(action, mac);
+    row.append(label, keys);
+    section.append(row);
+  }
+  return section;
+}));
+
+const more = element('more');
+more.addEventListener('click', () => {
+  const rect = more.getBoundingClientRect();
+  const actions = [
+    ['new', 'New document'], ['open', 'Open file…'], ['newWindow', 'New window'], ['saveAs', 'Save as…'], ['exportPdf', 'Export PDF…'],
+    ['replace', 'Find and replace…'], ['font', 'Font and size…'], ['appearance', 'Appearance…'],
+    ['language', 'Language switch…'], ['shortcuts', 'Keyboard shortcuts'], ['about', 'About NeightPlus'],
+  ];
+  popover('more-actions', rect.right, rect.bottom + 6, actions.map(([action, label]) => [label, () => {
+    textarea.focus({ preventScroll: true });
+    dispatch(action);
+  }]), more);
+});
+
 for (const field of [findInput, replaceInput]) field.addEventListener('focus', () => { priorFindFocus = field; });
 element('escapes').addEventListener('click', () => dispatch('escapes'));
 element('words').addEventListener('click', event => { event.stopPropagation(); dispatch('wordIndex'); });
+document.addEventListener('contextmenu', event => {
+  const target = event.target as Element;
+  if (target.closest('dialog, input, select, button, a, .popover') && target !== textarea) return;
+  contextMenu(event);
+}, { capture: true });
 document.querySelector('footer')!.addEventListener('click', event => {
   if ((event.target as HTMLElement).closest('button')) return;
   const entries: [string, () => void][] = STATUS_FIELDS.map(name => [
@@ -802,19 +988,29 @@ element('show-replace').addEventListener('click', () => setReplace(Boolean(eleme
 element('replace-one').addEventListener('click', () => { try { replaceOne(); } catch (error) { notice(error); } });
 element('replace-all').addEventListener('click', () => { try { replaceAll(); } catch (error) { notice(error); } });
 findPanel.addEventListener('keydown', event => {
-  if (event.isComposing) return;
-  if (event.key === 'Escape') { event.preventDefault(); hideFind(); }
+  if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === 'Enter' && event.target === findInput) { event.preventDefault(); find(event.shiftKey); }
+  if (event.key === 'Enter' && event.target === replaceInput) { event.preventDefault(); element('replace-one').click(); }
 });
-retry.addEventListener('click', () => dispatch('save'));
+// In dialog forms the first submit button is Cancel. Enter in an input
+// should explicitly submit the primary action and respect native validation.
+for (const dialog of [goToDialog, element<HTMLDialogElement>('options')]) {
+  dialog.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing || event.defaultPrevented || !(event.target instanceof HTMLInputElement)) return;
+    event.preventDefault();
+    dialog.querySelector<HTMLButtonElement>('button[value="go"], button[value="apply"]')?.click();
+  });
+}
+retry.addEventListener('click', () => { textarea.focus(); dispatch('save'); });
 preview.addEventListener('click', event => {
   const button = (event.target as Element).closest<HTMLButtonElement>('[data-preview-image]');
   if (button?.dataset.previewImage !== undefined) {
+    event.preventDefault();
     const address = button.dataset.previewImage;
     const loadedFor = images;
     button.disabled = true;
     void invoke<ImageData | null>('markdown_image', { address }).then(result => {
-      if (result && loadedFor === images) { images[address] = result; renderPreview(); }
+      if (result && loadedFor === images) { images[address] = result; void renderPreview(); }
       else button.disabled = false;
     }).catch(error => { button.disabled = false; notice(error); });
     return;
@@ -826,7 +1022,8 @@ preview.addEventListener('click', event => {
   if (href.startsWith('#')) {
     try {
       const id = decodeURIComponent(href.slice(1));
-      const target = document.getElementById(id) ?? document.getElementById(`md-${id}`);
+      const exact = document.getElementById(id);
+      const target = exact && preview.contains(exact) ? exact : document.getElementById(`md-${id}`);
       if (target && preview.contains(target)) target.scrollIntoView({ block: 'start' });
     } catch { /* A malformed fragment has no destination. */ }
   } else if (externalLink(href)) void invoke('open_external', { url: href }).catch(notice);
@@ -844,21 +1041,38 @@ splitter.addEventListener('keydown', event => {
   split(Number(splitter.getAttribute('aria-valuenow')) + (event.key === 'ArrowRight' ? 5 : -5));
 });
 document.addEventListener('keydown', event => {
-  const blocked = composing || event.isComposing || toolBusy || controller.busy || Boolean(document.querySelector('dialog[open]'));
+  const inComposition = composing || event.isComposing || event.keyCode === 229;
+  const renaming = !renameForm.hidden;
+  const blocked = inComposition || booting || toolBusy || controller.busy || renaming || Boolean(document.querySelector('dialog[open]'));
   taps.down(event.code, performance.now(), !blocked && !event.altKey && !event.metaKey && !event.shiftKey, event.repeat);
-  if (blocked) return;
-  if (event.key === 'Escape' && !findPanel.hidden) hideFind();
-  const editorShortcut = mac ? event.metaKey : event.ctrlKey;
-  let command: string | undefined;
-  if ((editorShortcut || event.ctrlKey) && !event.altKey && !event.shiftKey && (event.key === ',' || event.key === '.')) {
-    command = event.key === ',' ? 'layout1' : 'layout2';
-  } else if (event.key === 'F3' && event.shiftKey) command = 'findPrevious';
-  else if ((editorShortcut && event.shiftKey && event.key.toLowerCase() === 'v') || (event.shiftKey && event.key === 'Insert')) command = 'plainPaste';
-  else if (editorShortcut && ['+', '=', '-', '_', '0'].includes(event.key)) {
-    command = event.key === '0' ? 'zoomReset' : ['-', '_'].includes(event.key) ? 'zoomOut' : 'zoomIn';
+  if (event.defaultPrevented || event.getModifierState('AltGraph')) return;
+  if (event.key === 'Escape' && renaming && !inComposition) {
+    event.preventDefault();
+    if (!controller.busy) closeRename(true);
+    return;
   }
-  if (command) { event.preventDefault(); dispatch(command); }
-});
+  if (event.key === 'Escape' && !blocked && !findPanel.hidden && !document.querySelector('.popover:not([hidden])')) {
+    event.preventDefault();
+    hideFind();
+    return;
+  }
+  const action = shortcut(event, mac);
+  if (!action) {
+    // Never let a browser reload shortcut discard a draft.
+    if (event.key === 'F5' || ((mac ? event.metaKey : event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'r')) event.preventDefault();
+    return;
+  }
+  if (action === 'plainPaste' && event.target !== textarea) return;
+  if (inComposition) {
+    if (event.key === 'F5' || action === 'refreshPreview') event.preventDefault();
+    return;
+  }
+  event.preventDefault();
+  if (blocked || (event.repeat && !['findNext', 'findPrevious', 'zoomIn', 'zoomOut'].includes(action))) return;
+  if (event.target instanceof HTMLInputElement && !['save', 'saveAs', 'new', 'newWindow', 'open', 'find', 'findNext',
+    'findPrevious', 'replace', 'goTo', 'layout1', 'layout2', 'shortcuts'].includes(action)) return;
+  dispatch(action);
+}, { capture: true });
 document.addEventListener('keyup', event => {
   if (taps.up(event.code, performance.now()) && settings.quickSwitch && !composing && !controller.busy && !toolBusy) dispatch('layoutToggle');
 });
@@ -893,21 +1107,28 @@ async function refreshLayout() {
   if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
   try {
     const layout = await invoke<string | null>('input_layout');
-    element('layout').textContent = layout ? `Keyboard: ${layout}` : '';
+    element('layout').textContent = layout ?? '';
+    element('layout').title = layout ? `Keyboard: ${layout} · Language switch` : '';
     element('layout').hidden = !layout;
   } catch { element('layout').hidden = true; }
 }
 
 async function start() {
+  textarea.readOnly = true;
   applySettings();
   wireTextarea();
   controller.refresh();
   textarea.focus();
   try {
-    await listen<string>('editor-action', ({ payload }) => { nativeMenu = ''; dispatch(payload); });
+    await listen<string>('editor-action', ({ payload }) => {
+      nativeMenu = '';
+      const lifecycle = isTerminal(payload) || payload === 'osOpen';
+      if (!lifecycle && (!renameForm.hidden || document.querySelector('dialog[open]'))) return;
+      if (lifecycle && !renameForm.hidden) closeRename(false);
+      dispatch(payload);
+    });
     await listen<string>('editor-notice', ({ payload }) => notice(payload));
     await invoke('editor_ready');
-    textarea.readOnly = true;
     if (!await recover(true) && settings.resume && deferred !== 'osOpen') {
       const last = await invoke<Document | null>('resume_document');
       if (last) await controller.resume(last);

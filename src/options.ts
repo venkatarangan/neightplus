@@ -106,21 +106,51 @@ export function options(title: string, fields: Field[], description = '', extras
   });
 }
 
-export function popover(id: string, x: number, y: number, entries: [string, () => void][]) {
+let dismissMenu: (() => void) | undefined;
+
+export function popover(id: string, x: number, y: number, entries: [string, () => void][], trigger?: HTMLElement) {
   const menu = document.getElementById(id)!;
-  const hide = () => { menu.hidden = true; };
-  menu.replaceChildren(...entries.map(([label, run]) => {
+  const wasOpen = !menu.hidden;
+  dismissMenu?.();
+  if (wasOpen && trigger) return;
+  const previous = trigger ?? document.activeElement;
+  const listeners = new AbortController();
+  const hide = () => {
+    listeners.abort();
+    dismissMenu = undefined;
+    menu.hidden = true;
+    trigger?.setAttribute('aria-expanded', 'false');
+    if (menu.contains(document.activeElement) && previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+  };
+  dismissMenu = hide;
+  const buttons = entries.map(([label, run]) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('role', 'menuitem');
     button.textContent = label;
-    button.addEventListener('pointerdown', event => event.preventDefault());
     button.addEventListener('click', () => { hide(); run(); });
     return button;
-  }));
+  });
+  menu.replaceChildren(...buttons);
   menu.hidden = false;
+  trigger?.setAttribute('aria-expanded', 'true');
+  menu.style.left = '0px';
+  menu.style.top = '0px';
   menu.style.left = `${Math.max(4, Math.min(x, innerWidth - menu.offsetWidth - 4))}px`;
   menu.style.top = `${Math.max(4, Math.min(y, innerHeight - menu.offsetHeight - 4))}px`;
-  const dismiss = (event: Event) => { if (!menu.contains(event.target as Node)) hide(); };
-  document.addEventListener('pointerdown', dismiss, { once: true, capture: true });
+  buttons[0]?.focus({ preventScroll: true });
+  const options = { capture: true, signal: listeners.signal };
+  document.addEventListener('pointerdown', event => {
+    if (!menu.contains(event.target as Node) && !trigger?.contains(event.target as Node)) hide();
+  }, options);
+  window.addEventListener('blur', hide, { signal: listeners.signal });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { event.preventDefault(); hide(); return; }
+    if (event.key === 'Tab' || event.ctrlKey || event.metaKey) { hide(); return; }
+    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      buttons[(index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length].focus();
+    }
+  }, options);
 }

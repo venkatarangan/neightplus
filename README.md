@@ -1,63 +1,64 @@
 # NeightPlus
 
-**Write into the night.** A lightweight desktop editor for Tamil and English.
+**Write into the night.** A lightweight desktop editor for Tamil and English, inspired by [Neight](https://github.com/venkatarangan/neight).
 
-NeightPlus is a feature-parity implementation of [Neight v2026.089](https://github.com/venkatarangan/neight/tree/5ab7ab5cb8e96935c7abc978b08ed30b27063229), which uses Python and Qt 6 through PySide6. NeightPlus implements the same writing workflows with Tauri 2, a Rust backend, and a TypeScript, HTML and CSS interface. It uses WebKit's WKWebView on macOS and Microsoft Edge WebView2 on Windows.
+NeightPlus makes bilingual writing comfortable with a clean editor, Markdown preview, searchable PDF export and tools for everyday writing. It runs on Windows and macOS using Tauri, Rust, TypeScript and the system WebView.
 
-This test build makes it easier to compare how the two desktop WebViews render Tamil Unicode, place the caret, handle Tamil keyboard input and mixed-script edits, and preserve text through save and reopen. See the [feature audit](FEATURE_PARITY.md) for differences and the [Tamil test record](TAMIL_TESTING.md) for observed results.
+![NeightPlus editing a Tamil and English document](docs/assets/editor-writing.png)
 
-[Project site](https://venkatarangan.github.io/neightplus/) · [Build guide](DEVELOPMENT.md) · [Privacy](PRIVACY.md) · [Report an issue](https://github.com/venkatarangan/neightplus/issues)
+## Get NeightPlus
 
-## Download NeightPlus 0.4.1
+- [Windows 11 x64 standalone, 0.4.2](https://github.com/venkatarangan/neightplus/releases/download/v0.4.2/NeightPlus_0.4.2_x64.exe) uses the installed WebView2 Runtime.
+- [Windows 11 x64 Setup, 0.4.1](https://github.com/venkatarangan/neightplus/releases/download/v0.4.1/NeightPlus_0.4.1_x64-setup.exe) includes the WebView2 installer.
+- [macOS 15+ Apple Silicon, 0.4.1](https://github.com/venkatarangan/neightplus/releases/download/v0.4.1/NeightPlus_0.4.1_macos_arm64.zip) opens as an app after unzipping.
 
-| Platform | Direct download | How to run |
-| --- | --- | --- |
-| Windows 11 x64 | [Setup installer](https://github.com/venkatarangan/neightplus/releases/download/v0.4.1/NeightPlus_0.4.1_x64-setup.exe) | Run Setup and launch NeightPlus from the Start menu. Setup includes the offline WebView2 installer. |
-| Windows 11 x64 | [Standalone EXE](https://github.com/venkatarangan/neightplus/releases/download/v0.4.1/NeightPlus_0.4.1_x64.exe) | Run the EXE directly. It uses the Microsoft Edge WebView2 Runtime already installed on your PC. |
-| macOS 15+ on Apple Silicon | [NeightPlus macOS ZIP](https://github.com/venkatarangan/neightplus/releases/download/v0.4.1/NeightPlus_0.4.1_macos_arm64.zip) | Unzip the archive and open `NeightPlus.app`. |
+The downloads are unsigned. Version 0.4.1 contains the earlier interface. See [releases](https://github.com/venkatarangan/neightplus/releases) for download details and license notices.
 
-These are unsigned test builds. GitHub Actions built Windows Setup and verified that the same executable launches on its own. See the [prerelease](https://github.com/venkatarangan/neightplus/releases/tag/v0.4.1) for checksums and license notices.
+## Write
 
-![NeightPlus editing a bilingual document beside its Markdown preview](docs/assets/markdown-preview.png)
+- Open and save `.txt`, `.md` and `.markdown` documents. Click the filename to rename a file or switch between text and Markdown.
+- Preview Markdown beside your writing, format text and export searchable PDFs. [See the Markdown view](docs/assets/editor-markdown.png).
+- Use Tamil and English input sources, find and replace, word counts, reading time, fonts and writing modes.
+- Configure autosave and recovery. Right-click the editor or gutter to share the entire document as text, up to 50 KB.
 
-[About dialog screenshot](docs/assets/about.png) · [Social preview artwork](docs/assets/social-preview.jpg)
+Press **Ctrl+/** on Windows or **Cmd+/** on macOS for the shortcut guide. Input-source shortcuts use Control on both platforms.
 
-## Writing tools
+## Why I wrote it
 
-- Open and save plain text and Markdown. Find and replace literal text, normalize Unicode to NFC on request, and use Tamil and English word counts and reading times.
-- Use a searchable system font list, configurable line spacing and margins, and a side-by-side Markdown preview. Export searchable A4 PDFs using supported installed fonts, with Noto Sans Tamil available as a fallback.
-- Enable double-Control under **Settings → Language Switch** to toggle configured input sources. **Control+,** and **Control+.** select each source directly.
-- Switch between **Help → Writer (சொல்வெளி) Mode** and **Techie (நுட்பர்) Mode**. Save custom versions under **Settings → Save Current Settings to**.
-- Configure autosave and recovery. If a save is refused, the editor retains the draft and protects the existing file. Read the [save and recovery notes](DEVELOPMENT.md#save-and-recovery) before testing unusual storage providers.
+I started Neight after running into Tamil text rendering and editing issues in the newer Windows Notepad. Other editors were either too heavy, too cluttered, or simply not suited to quick bilingual writing.
+
+The goal was simple: make a small, dependable editor that feels close to Notepad, but works better for the way I actually write.
+
+NeightPlus continues that idea with modern web tools. Its editor uses the platform WebView's Unicode shaping and text input alongside a Tauri desktop shell, offering another foundation for Tamil and English writing.
 
 ## Build on Windows
 
-Use an x64 Windows 11 PC with [Node.js 24 LTS](https://nodejs.org/), [Rust stable](https://rustup.rs/) with the MSVC toolchain, [Visual Studio Build Tools with Desktop development with C++](https://v2.tauri.app/start/prerequisites/#microsoft-c-build-tools), and [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). WebView2 is usually preinstalled on Windows 11.
+Install [Node.js 24 or later](https://nodejs.org/), [Rust stable](https://rustup.rs/), [Visual Studio C++ Build Tools](https://v2.tauri.app/start/prerequisites/#microsoft-c-build-tools) and the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
 ```powershell
 git clone https://github.com/venkatarangan/neightplus.git
 cd neightplus
 rustup target add x86_64-pc-windows-msvc
 npm ci
-npm test
 npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis
 ```
 
-The standalone executable is written to `src-tauri/target/x86_64-pc-windows-msvc/release/neightplus.exe` and Setup to `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`. Run `npm run tauri dev` to launch from source. The [Windows build workflow](.github/workflows/windows.yml) checks both forms. The [store preparation guide](STORE_RELEASE.md) covers signing and installation checks.
+The executable is in `src-tauri/target/x86_64-pc-windows-msvc/release/` and Setup is in its `bundle/nsis/` folder.
 
 ## Build on macOS
 
-Use Apple Silicon with macOS 15 or later, Xcode Command Line Tools, Node.js 24 LTS and Rust stable.
+On Apple Silicon with macOS 15 or later, install Xcode Command Line Tools, Node.js 24 or later and Rust stable.
 
 ```sh
 npm ci
-npm test
 npm run tauri build -- --target aarch64-apple-darwin --bundles app
 open src-tauri/target/aarch64-apple-darwin/release/bundle/macos/NeightPlus.app
 ```
 
+For development and testing, see [Development](DEVELOPMENT.md). The [project site](https://venkatarangan.github.io/neightplus/) and [issue tracker](https://github.com/venkatarangan/neightplus/issues) provide more information.
+
 ## Privacy and license
 
-Editing and PDF rendering run locally. Web searches, opening links, validating URLs and explicitly loading a remote Markdown image can contact external services. [Privacy details](PRIVACY.md)
+Editing and PDF export run locally. Searches, links, URL validation, explicitly loaded remote images and the system share action may involve other services. See [Privacy](PRIVACY.md).
 
-NeightPlus source is MIT-licensed. Bundled fonts and third-party dependencies retain their own licenses. [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)
+NeightPlus is MIT-licensed. Bundled fonts and dependencies retain their own licenses. [License](LICENSE) · [Third-party notices](THIRD_PARTY.md)

@@ -4,6 +4,7 @@ fn main() {
             "pick",
             "activate",
             "save",
+            "rename_document",
             "title",
             "finish",
             "editor_ready",
@@ -33,6 +34,7 @@ fn main() {
             "default_markdown",
             "mode_preset",
             "markdown_image",
+            "share_text",
         ]),
     ))
     .expect("could not configure NeightPlus capabilities");

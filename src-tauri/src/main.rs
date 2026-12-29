@@ -4,13 +4,14 @@ mod files;
 mod menu;
 mod native;
 mod platform;
+mod share;
 mod storage;
 
 use files::Format;
 use platform::{Picker, Selection};
 use serde::{Deserialize, Serialize};
 use std::{
-    fs,
+    fs, io,
     path::{Path, PathBuf},
     sync::Mutex,
 };
@@ -97,23 +98,13 @@ fn stage_document(
     profile: &Profile,
     selection: Selection,
 ) -> Result<Snapshot, String> {
-    let metadata = fs::metadata(&selection.path)
-        .map_err(|error| format!("Could not open the selected file. {error}"))?;
-    if !metadata.is_file() {
-        return Err("Select a regular text file.".into());
-    }
     const LIMIT: u64 = 50 * 1024 * 1024;
-    if metadata.len() > LIMIT {
-        return Err("This file exceeds the 50 MB text editor limit.".into());
-    }
-    use std::io::Read;
-    let mut bytes = Vec::new();
-    fs::File::open(&selection.path)
-        .and_then(|file| file.take(LIMIT + 1).read_to_end(&mut bytes))
-        .map_err(|error| format!("Could not read the selected file. {error}"))?;
-    if bytes.len() as u64 > LIMIT {
-        return Err("This file exceeds the 50 MB text editor limit.".into());
-    }
+    let bytes =
+        files::read_regular(&selection.path, LIMIT).map_err(|error| match error.kind() {
+            io::ErrorKind::InvalidInput => "Select a regular text file.".into(),
+            io::ErrorKind::FileTooLarge => "This file exceeds the 50 MB text editor limit.".into(),
+            _ => format!("Could not read the selected file. {error}"),
+        })?;
     let format = Format::decode(bytes)?;
     let mut editor = state.lock().unwrap();
     editor.serial += 1;
@@ -173,6 +164,11 @@ fn queue_open(app: &AppHandle, path: PathBuf) {
     if !supports_text(&path) {
         return;
     }
+    let path = if path.is_absolute() {
+        path
+    } else {
+        std::path::absolute(&path).unwrap_or(path)
+    };
     *app.state::<Incoming>().0.lock().unwrap() = Some(Selection::external(path));
     if app.state::<Mutex<Lifecycle>>().lock().unwrap().ready {
         let _ = app.emit_to("main", "editor-action", "osOpen");
@@ -250,6 +246,103 @@ async fn activate(
     Ok(())
 }
 
+fn valid_rename(name: &str) -> bool {
+    if name.len() > 255
+        || name.trim() != name
+        || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+        || name.chars().any(char::is_control)
+    {
+        return false;
+    }
+    let path = Path::new(name);
+    let Some(stem) = path.file_stem().and_then(|part| part.to_str()) else {
+        return false;
+    };
+    let first = stem
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_lowercase();
+    let reserved = matches!(first.as_str(), "con" | "prn" | "aux" | "nul")
+        || first
+            .strip_prefix("com")
+            .or_else(|| first.strip_prefix("lpt"))
+            .is_some_and(|suffix| {
+                matches!(
+                    suffix,
+                    "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                )
+            });
+    !reserved && !stem.is_empty() && !stem.ends_with(['.', ' ']) && supports_text(path)
+}
+
+#[derive(Serialize)]
+struct RenamedDocument {
+    id: u64,
+    name: String,
+}
+
+#[tauri::command]
+async fn rename_document(
+    window: WebviewWindow,
+    profile: State<'_, Profile>,
+    state: State<'_, Mutex<Editor>>,
+    id: u64,
+    name: String,
+) -> Result<RenamedDocument, String> {
+    local(&window)?;
+    if !valid_rename(&name) {
+        return Err("Enter a valid file name for a text or Markdown document.".into());
+    }
+    let mut editor = state.lock().unwrap();
+    let document = editor
+        .current
+        .as_ref()
+        .filter(|document| document.id == id)
+        .ok_or("The active document changed. Try renaming it again.")?;
+    let path = &document.selection.path;
+    if path.file_name().is_some_and(|part| part == name.as_str()) {
+        return Ok(RenamedDocument { id, name });
+    }
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let parent = parent.canonicalize().map_err(|error| error.to_string())?;
+    let source = parent.join(path.file_name().ok_or("The current file has no name.")?);
+    let destination = parent.join(&name);
+    let lock = |path: &Path| {
+        profile.lock_document_write(path).map_err(|_| {
+            "Another NeightPlus window is updating the file. Try renaming it again.".to_owned()
+        })
+    };
+    let _source_lock = lock(&source)?;
+    let _destination_lock = if storage::document_key(&source) == storage::document_key(&destination)
+    {
+        None
+    } else {
+        Some(lock(&destination)?)
+    };
+    let owner = claim(&editor, &profile, &destination);
+    files::rename_document(&source, &destination, document.format.original_bytes()).map_err(|error| {
+        match error.kind() {
+            io::ErrorKind::AlreadyExists => "A file with this name already exists in this folder.".into(),
+            io::ErrorKind::PermissionDenied => "This file could not be renamed in its folder. Check your folder access or use Save As to create a copy.".into(),
+            _ => format!("Could not rename the file. {error}"),
+        }
+    })?;
+    editor.serial += 1;
+    let id = editor.serial;
+    let document = editor.current.as_mut().unwrap();
+    document.id = id;
+    document.selection.path = destination;
+    document.owner = owner;
+    editor.staged = None;
+    report_resume(&window, &profile, &editor);
+    Ok(RenamedDocument { id, name })
+}
+
 fn suggested_name(text: &str) -> String {
     let words = text
         .split_whitespace()
@@ -317,14 +410,14 @@ fn save_document(
         .unwrap()
         .current
         .as_ref()
-        .map(|document| document.selection.clone());
+        .map(|document| (document.id, document.selection.clone()));
     let selected = match (&current, save_as) {
-        (Some(current), false) => current.clone(),
+        (Some((_, current)), false) => current.clone(),
         _ if background => return Ok(None),
         _ => {
             let name = current
                 .as_ref()
-                .and_then(|selected| selected.path.file_name())
+                .and_then(|(_, selected)| selected.path.file_name())
                 .and_then(|name| name.to_str())
                 .map(str::to_owned)
                 .or_else(|| {
@@ -340,6 +433,9 @@ fn save_document(
         }
     };
     let mut editor = state.lock().unwrap();
+    if editor.current.as_ref().map(|document| document.id) != current.as_ref().map(|(id, _)| *id) {
+        return Err("The active document changed during the save. Try again.".into());
+    }
     let owner = claim(&editor, profile, &selected.path);
     if background && owner.is_none() {
         return Err(
@@ -354,17 +450,22 @@ fn save_document(
         .map(|document| &document.format)
         .unwrap_or(&empty);
     let bytes = format.encode(&text, convert)?;
-    let written = format.saved_format(bytes.clone())?;
+    let written = format.saved_format(bytes)?;
     let expected = current
         .as_ref()
-        .filter(|previous| previous.path == selected.path)
+        .filter(|(_, previous)| storage::same_document(&previous.path, &selected.path))
         .map(|_| format.original_bytes());
-    files::replace_with_expected(&selected.path, &bytes, expected).map_err(|error| {
-        format!(
-            "Could not safely save {}. {error} Choose Save As if access is unavailable.",
-            selected.path.display()
-        )
-    })?;
+    profile
+        .lock_document_write(&selected.path)
+        .and_then(|_lock| {
+            files::replace_with_expected(&selected.path, written.original_bytes(), expected)
+        })
+        .map_err(|error| {
+            format!(
+                "Could not safely save {}. {error} Choose Save As if access is unavailable.",
+                selected.path.display()
+            )
+        })?;
     editor.serial += 1;
     let saved = Document {
         id: editor.serial,
@@ -480,8 +581,11 @@ fn input_layout(window: WebviewWindow) -> Result<Option<String>, String> {
 fn open_external(window: WebviewWindow, url: String) -> Result<(), String> {
     local(&window)?;
     let url = tauri::Url::parse(&url).map_err(|error| error.to_string())?;
-    if !matches!(url.scheme(), "http" | "https" | "mailto") {
-        return Err("This link type is not supported.".into());
+    if !matches!(url.scheme(), "http" | "https" | "mailto")
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err("Use an HTTP, HTTPS, or mailto link without credentials.".into());
     }
     window
         .opener()
@@ -551,12 +655,12 @@ fn main() {
         .manage(Mutex::new(Lifecycle::default()))
         .manage(Incoming::default())
         .invoke_handler(tauri::generate_handler![
-            pick, activate, save, title, finish, editor_ready, resume_document, configure_resume,
+            pick, activate, rename_document, save, title, finish, editor_ready, resume_document, configure_resume,
             recovery, checkpoint, clear_recovery, clipboard_text, input_layout, open_external, export_pdf, finish_pdf_export,
             native::menu_sync, native::keyboard_layouts, native::switch_layout, native::fonts, native::pdf_font,
             native::debug_info, native::show_debug_path, native::new_window, native::recovery_folder, native::empty_recovery,
             native::writing_folders, native::copy_text, native::probe_url, native::default_markdown,
-            native::mode_preset, native::markdown_image
+            native::mode_preset, native::markdown_image, share::share_text
         ])
         .setup(|app| {
             let folder = app.path().app_data_dir()?;

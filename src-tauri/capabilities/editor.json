@@ -10,6 +10,7 @@
     "allow-pick",
     "allow-activate",
     "allow-save",
+    "allow-rename-document",
     "allow-title",
     "allow-finish",
     "allow-editor-ready",
@@ -38,6 +39,7 @@
     "allow-probe-url",
     "allow-default-markdown",
     "allow-mode-preset",
-    "allow-markdown-image"
+    "allow-markdown-image",
+    "allow-share-text"
   ]
 }

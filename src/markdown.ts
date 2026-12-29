@@ -9,14 +9,8 @@ import python from 'highlight.js/lib/languages/python';
 import rust from 'highlight.js/lib/languages/rust';
 import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
-
-export function externalLink(href: string): boolean {
-  try {
-    return ['http:', 'https:', 'mailto:'].includes(new URL(href).protocol);
-  } catch {
-    return false;
-  }
-}
+import { externalLink } from './writing.ts';
+export { externalLink, isMarkdown } from './writing.ts';
 
 for (const [name, definition] of Object.entries({ javascript, json, python, rust, typescript, xml })) {
   highlight.registerLanguage(name, definition);
@@ -141,25 +135,31 @@ export type Heading = { id: string; text: string; level: number };
 markdown.core.ruler.push('table_of_contents', state => {
   const headings: Heading[] = [];
   const ids = new Set<string>();
+  const nextSuffix = new Map<string, number>();
   for (const [index, token] of state.tokens.entries()) {
     const heading = token.type === 'heading_open';
     const explicitId = token.attrGet('id');
     if (!heading && !explicitId) continue;
     const text = heading ? state.tokens[index + 1].children?.map(child => child.content).join('') ?? '' : '';
-    const slug = text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'heading';
-    const base = explicitId ? String(explicitId) : `md-${slug}`;
+    const base = explicitId ? String(explicitId) : 'md-' +
+      (text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'heading');
     let id = base;
-    for (let suffix = 2; ids.has(id); suffix++) id = `${base}-${suffix}`;
+    if (ids.has(id)) {
+      let suffix = nextSuffix.get(base) ?? 2;
+      do { id = `${base}-${suffix++}`; } while (ids.has(id));
+      nextSuffix.set(base, suffix);
+    }
     token.attrSet('id', id);
     ids.add(id);
     if (heading) headings.push({ id, text, level: Number(token.tag.slice(1)) });
   }
-  for (let index = state.tokens.length - 2; index > 0; index--) {
+  for (let index = 1; index < state.tokens.length - 1; index++) {
     const token = state.tokens[index];
     if (token.type !== 'inline' || token.content.trim() !== '[TOC]' || state.tokens[index - 1].type !== 'paragraph_open' || state.tokens[index + 1].type !== 'paragraph_close') continue;
     const toc = new state.Token('table_of_contents', 'nav', 0);
     toc.meta = { headings };
     state.tokens.splice(index - 1, 3, toc);
+    break;
   }
 });
 
@@ -172,10 +172,6 @@ markdown.renderer.rules.table_of_contents = (tokens, index) => {
 
 export function markdownHtml(text: string, images?: MarkdownEnv['images']): string {
   return markdown.render(text, { images });
-}
-
-export function isMarkdown(name: string): boolean {
-  return /\.(md|markdown)$/i.test(name);
 }
 
 export function markdownTokens(text: string) {
