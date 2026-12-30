@@ -234,6 +234,8 @@ try {
     await platformPage.keyboard.press(fullscreenShortcut);
     assert.equal(await platformPage.evaluate(() => document.body.hasAttribute('data-fullscreen')), false, 'modal blocks fullscreen');
     await platformPage.locator('#shortcuts').getByRole('button', { name: 'Done' }).click();
+    await platformPage.locator('#shortcuts').waitFor({ state: 'hidden' });
+    await platformPage.waitForTimeout(200); // Let the dialog close event release the busy guard.
     await platformPage.keyboard.press(fullscreenShortcut);
     await platformPage.waitForFunction(() => document.body.hasAttribute('data-fullscreen'));
     await platformPage.keyboard.press(fullscreenShortcut);
