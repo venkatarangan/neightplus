@@ -232,6 +232,9 @@ try {
     assert.equal(await keys('Full screen'), platform === 'MacIntel' ? 'Ctrl+Cmd+F' : 'F11');
     const fullscreenShortcut = platform === 'MacIntel' ? 'Control+Meta+f' : 'F11';
     await platformPage.keyboard.press(fullscreenShortcut);
+    assert.equal(await platformPage.evaluate(() => document.body.hasAttribute('data-fullscreen')), false, 'modal blocks fullscreen');
+    await platformPage.locator('#shortcuts').getByRole('button', { name: 'Done' }).click();
+    await platformPage.keyboard.press(fullscreenShortcut);
     await platformPage.waitForFunction(() => document.body.hasAttribute('data-fullscreen'));
     await platformPage.keyboard.press(fullscreenShortcut);
     await platformPage.waitForFunction(() => !document.body.hasAttribute('data-fullscreen'));
