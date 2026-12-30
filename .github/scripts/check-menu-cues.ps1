@@ -34,7 +34,11 @@ try {
     if ($hwnd -eq [IntPtr]::Zero -or ![NativeMenuTest]::SetForegroundWindow($hwnd)) { throw 'An interactive Windows desktop is required to focus the application.' }
     Start-Sleep -Seconds 1
     if ([NativeMenuTest]::GetForegroundWindow() -ne $hwnd) { throw 'The app did not acquire foreground focus; an unlocked interactive desktop is required.' }
-    $menu = [NativeMenuTest]::GetMenu($hwnd)
+    $menu = [IntPtr]::Zero
+    for ($attempt = 0; $attempt -lt 30 -and $menu -eq [IntPtr]::Zero; $attempt++) {
+        $menu = [NativeMenuTest]::GetMenu($hwnd)
+        if ($menu -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 500 }
+    }
     $label = [System.Text.StringBuilder]::new(200)
     [void][NativeMenuTest]::GetMenuStringW($menu, 0, $label, 200, 0x400)
     Write-Output "Native first menu label: $label"
