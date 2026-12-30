@@ -43,7 +43,8 @@ Use Sol for a quick review. Keep documentation short and direct. Treat NeightPlu
 - Alt keydown requests Windows to reveal menu access-key underlines and redraws the menu bar; releasing Alt activates the menu. Alt-letter and F10 still use the native menu path.
 - The browser smoke test checks the keydown request and menu activation sequence. Verify the visible underlines and native menu navigation interactively in the packaged Windows application before Store submission.
 
-## Alt cue rendering in 0.4.6
+## Alt cue rendering and release notes in 0.4.6
 
+- What’s new in 0.4.6 appears in the README, project site and About dialog.
 - Windows menu bar access-key labels receive a visible combining underline while keyboard cues are active, preserving each native ampersand mnemonic. Labels return to normal when the editor regains input.
 - A Windows desktop test captured visible File underline pixels, verified all seven top-level cue labels, checked Alt+E/O/V/S/H and Alt+F, S, and confirmed menu labels return to normal. Test the Store package on the intended Windows desktop before submission.

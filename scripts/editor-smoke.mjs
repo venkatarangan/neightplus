@@ -193,6 +193,8 @@ try {
   await page.locator('#more').click();
   await page.getByRole('menuitem', { name: 'About NeightPlus' }).click();
   await page.locator('#about').waitFor({ state: 'visible' });
+  assert.match(await page.locator('#about-whats-new-title').textContent(), /^What’s new in \d+\.\d+\.\d+$/);
+  assert.match(await page.locator('#about').textContent(), /menu access keys are visible when you press Alt/);
   const aboutClosed = page.evaluate(() => new Promise(resolve => document.querySelector('#about').addEventListener('close', resolve, { once: true })));
   await page.locator('#about button[value=close]').click();
   await aboutClosed;

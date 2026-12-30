@@ -660,6 +660,7 @@ async function showAbout() {
   const dialog = element<HTMLDialogElement>('about');
   element<HTMLImageElement>('about-icon').src = (await import('../src-tauri/icons/icon.png?inline')).default;
   element('about-version').textContent = `Version ${version} · ${mac ? 'WebKit WKWebView' : 'Microsoft Edge WebView2 on Windows'}`;
+  element('about-whats-new-title').textContent = `What’s new in ${version}`;
   for (const link of dialog.querySelectorAll<HTMLButtonElement>('[data-project-link]')) {
     link.onclick = () => { void invoke('open_external', { url: projectUrl + link.dataset.projectLink }).catch(notice); };
   }

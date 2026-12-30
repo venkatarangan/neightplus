@@ -13,6 +13,10 @@ NeightPlus makes bilingual writing comfortable with a clean editor, Markdown pre
 
 The downloads are unsigned. Version 0.4.1 contains the earlier interface. See [releases](https://github.com/venkatarangan/neightplus/releases) for download details and license notices.
 
+## What’s new in 0.4.6
+
+Windows menu access keys are visible when you press Alt. Keyboard shortcut handling is also improved for Tamil and international keyboard layouts.
+
 ## Write
 
 - Open and save `.txt`, `.md` and `.markdown` documents. Click the filename to rename a file or switch between text and Markdown.
