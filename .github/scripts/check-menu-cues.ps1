@@ -4,12 +4,14 @@ Add-Type -AssemblyName System.Drawing
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 public static class NativeMenuTest {
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern IntPtr GetMenu(IntPtr h);
     [DllImport("user32.dll")] public static extern bool GetMenuItemRect(IntPtr h, IntPtr menu, uint item, out RECT rect);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetMenuStringW(IntPtr menu, uint item, StringBuilder text, int max, uint flags);
     [DllImport("user32.dll")] public static extern uint GetMenuState(IntPtr menu, uint item, uint flags);
     [DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr h, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] public static extern bool DrawMenuBar(IntPtr h);
@@ -33,6 +35,9 @@ try {
     Start-Sleep -Seconds 1
     if ([NativeMenuTest]::GetForegroundWindow() -ne $hwnd) { throw 'The app did not acquire foreground focus; an unlocked interactive desktop is required.' }
     $menu = [NativeMenuTest]::GetMenu($hwnd)
+    $label = [System.Text.StringBuilder]::new(200)
+    [void][NativeMenuTest]::GetMenuStringW($menu, 0, $label, 200, 0x400)
+    Write-Output "Native first menu label: $label"
     $rect = [NativeMenuTest+RECT]::new()
     if ($menu -eq [IntPtr]::Zero -or ![NativeMenuTest]::GetMenuItemRect($hwnd, $menu, 0, [ref]$rect)) { throw 'Could not locate the File menu.' }
     [NativeMenuTest]::SendMessageW($hwnd, 0x127, [IntPtr](1 -bor (2 -shl 16)), [IntPtr]::Zero) | Out-Null
@@ -49,7 +54,16 @@ try {
         $a = $base.GetPixel($x,$y).ToArgb(); $b = $held.GetPixel($x,$y).ToArgb()
         [void]$distinct.Add($a); if ($a -ne $b) { $diff++ }
     }}
-    $base.Dispose(); $held.Dispose()
+    [NativeMenuTest]::SendMessageW($hwnd, 0x104, [IntPtr]0x12, [IntPtr]0x00380001) | Out-Null
+    [NativeMenuTest]::DrawMenuBar($hwnd) | Out-Null
+    Start-Sleep -Milliseconds 500
+    $replayed = Capture-MenuItem $rect (Join-Path $env:RUNNER_TEMP 'menu-replayed.png')
+    $replayDiff = 0
+    for ($y = 0; $y -lt $base.Height; $y++) { for ($x = 0; $x -lt $base.Width; $x++) {
+        if ($base.GetPixel($x,$y).ToArgb() -ne $replayed.GetPixel($x,$y).ToArgb()) { $replayDiff++ }
+    }}
+    Write-Output "Native system-key replay changed pixels=$replayDiff."
+    $base.Dispose(); $held.Dispose(); $replayed.Dispose()
     Write-Output "Menu capture $($rect.Right-$rect.Left)x$($rect.Bottom-$rect.Top); colors=$($distinct.Count); UI state=$stateBefore -> $stateAfter; changed pixels=$diff."
     if ($distinct.Count -lt 4) { throw 'The menu capture is blank; an interactive visible Windows desktop is required.' }
     if ($diff -lt 2) { throw 'Holding Alt did not visibly change the File menu access-key cue.' }
