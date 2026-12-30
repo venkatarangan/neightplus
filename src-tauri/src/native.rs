@@ -37,16 +37,17 @@ pub fn open_menu(window: WebviewWindow, key: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            PostMessageW, SC_KEYMENU, UISF_HIDEACCEL, UIS_CLEAR, WM_CHANGEUISTATE, WM_SYSCOMMAND,
+            DrawMenuBar, PostMessageW, SendMessageW, SC_KEYMENU, UISF_HIDEACCEL, UIS_CLEAR,
+            WM_CHANGEUISTATE, WM_SYSCOMMAND,
         };
         if window.is_menu_visible().map_err(|e| e.to_string())? {
             let hwnd = window.hwnd().map_err(|e| e.to_string())?;
             // The WebView handles Alt, so explicitly reveal the native menu's
             // access-key underlines before activating it.
             let show_cues = (UIS_CLEAR | (UISF_HIDEACCEL << 16)) as usize;
-            if unsafe { PostMessageW(hwnd.0 as _, WM_CHANGEUISTATE, show_cues, 0) } == 0 {
-                return Err(std::io::Error::last_os_error().to_string());
-            }
+            unsafe { SendMessageW(hwnd.0 as _, WM_CHANGEUISTATE, show_cues, 0) };
+            // Menu navigation should still work if the repaint request fails.
+            unsafe { DrawMenuBar(hwnd.0 as _) };
             if key != "cues"
                 && unsafe {
                     PostMessageW(

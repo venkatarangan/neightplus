@@ -40,5 +40,5 @@ Use Sol for a quick review. Keep documentation short and direct. Treat NeightPlu
 
 ## Alt menu cues in 0.4.5
 
-- Alt keydown requests Windows to reveal menu access-key underlines; releasing Alt activates the menu. Alt-letter and F10 still use the native menu path.
+- Alt keydown requests Windows to reveal menu access-key underlines and redraws the menu bar; releasing Alt activates the menu. Alt-letter and F10 still use the native menu path.
 - The browser smoke test checks the keydown request and menu activation sequence. Verify the visible underlines and native menu navigation interactively in the packaged Windows application before Store submission.
