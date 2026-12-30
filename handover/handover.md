@@ -46,4 +46,4 @@ Use Sol for a quick review. Keep documentation short and direct. Treat NeightPlu
 ## Alt cue rendering in 0.4.6
 
 - Windows menu bar access-key labels receive a visible combining underline while keyboard cues are active, preserving each native ampersand mnemonic. Labels return to normal when the editor regains input.
-- A Windows visual test captures the File menu before and during Alt and checks for actual changed pixels. Native menu navigation and the Store package should also be checked on a Windows desktop before submission.
+- A Windows desktop test captured visible File underline pixels, verified all seven top-level cue labels, checked Alt+E/O/V/S/H and Alt+F, S, and confirmed menu labels return to normal. Test the Store package on the intended Windows desktop before submission.

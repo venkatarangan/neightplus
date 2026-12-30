@@ -36,8 +36,16 @@ jobs:
           $standalone = Join-Path $stage.FullName "NeightPlus_${version}_x64.exe"
           Copy-Item 'src-tauri/target/x86_64-pc-windows-msvc/release/neightplus.exe' $standalone
           ./.github/scripts/smoke-windows.ps1 -Executable $standalone
+          ./.github/scripts/check-menu-cues.ps1 -Executable $standalone
       - uses: actions/upload-artifact@v6
         with:
           name: neightplus-windows-x64-standalone
           path: ${{ runner.temp }}/neightplus-windows-builds/*.exe
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: windows-menu-cue-diagnostics
+          path: ${{ runner.temp }}/menu-*.png
+          if-no-files-found: ignore
