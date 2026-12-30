@@ -56,7 +56,12 @@ try {
     $label = [System.Text.StringBuilder]::new(200)
     [void][NativeMenuTest]::GetMenuStringW($menu, 0, $label, 200, 0x400)
     Write-Output "Native first menu label: $label"
-    if ($label.ToString() -ne "&File") { throw "Unexpected initial File menu label: $label" }
+    $titles = @('&File', '&Edit', '&Markdown', 'F&ormat', '&View', '&Settings', '&Help')
+    for ($i = 0; $i -lt $titles.Count; $i++) {
+        $current = [System.Text.StringBuilder]::new(200)
+        [void][NativeMenuTest]::GetMenuStringW($menu, $i, $current, 200, 0x400)
+        if ($current.ToString() -ne $titles[$i]) { throw "Unexpected initial menu label at position $i : $current" }
+    }
     $rect = [NativeMenuTest+RECT]::new()
     if ($menu -eq [IntPtr]::Zero -or ![NativeMenuTest]::GetMenuItemRect($hwnd, $menu, 0, [ref]$rect)) { throw 'Could not locate the File menu.' }
     [NativeMenuTest]::SendMessageW($hwnd, 0x127, [IntPtr](1 -bor (2 -shl 16)), [IntPtr]::Zero) | Out-Null
@@ -80,7 +85,14 @@ try {
     $heldLabel = [System.Text.StringBuilder]::new(200)
     [void][NativeMenuTest]::GetMenuStringW($menu, 0, $heldLabel, 200, 0x400)
     Write-Output "File menu label while Alt held: $heldLabel"
-    if (!$heldLabel.ToString().Contains([char]0x0332)) { throw 'Alt did not add the visible File access-key underline.' }
+    for ($i = 0; $i -lt $titles.Count; $i++) {
+        $current = [System.Text.StringBuilder]::new(200)
+        [void][NativeMenuTest]::GetMenuStringW($menu, $i, $current, 200, 0x400)
+        $position = $titles[$i].IndexOf('&') + 2
+        $expected = $titles[$i].Insert($position, [string][char]0x0332)
+        if ($current.ToString() -ne $expected) { throw "Alt did not underline menu position $i : $current" }
+    }
+    Write-Output 'All seven menu access-key labels are underlined.'
     $base.Dispose(); $held.Dispose()
     Write-Output "Menu capture $($rect.Right-$rect.Left)x$($rect.Bottom-$rect.Top); colors=$($distinct.Count); UI state=$stateBefore -> $stateAfter; changed pixels=$diff."
     if ($distinct.Count -lt 4) { throw 'The menu capture is blank; an interactive visible Windows desktop is required.' }
@@ -92,7 +104,23 @@ try {
     Start-Sleep -Milliseconds 800
     $restored = [System.Text.StringBuilder]::new(200)
     [void][NativeMenuTest]::GetMenuStringW($menu, 0, $restored, 200, 0x400)
-    if ($restored.ToString() -ne $label.ToString()) { throw 'File menu label was not restored after Escape.' }
+    for ($i = 0; $i -lt $titles.Count; $i++) {
+        $current = [System.Text.StringBuilder]::new(200)
+        [void][NativeMenuTest]::GetMenuStringW($menu, $i, $current, 200, 0x400)
+        if ($current.ToString() -ne $titles[$i]) { throw "Menu label at position $i was not restored after Escape: $current" }
+    }
+    foreach ($entry in @(@(1,0x45), @(3,0x4f), @(4,0x56), @(5,0x53), @(6,0x48))) {
+        [NativeMenuTest]::keybd_event(0x12, 0x38, 0, [UIntPtr]::Zero); $altDown = $true
+        [NativeMenuTest]::keybd_event($entry[1], 0, 0, [UIntPtr]::Zero)
+        [NativeMenuTest]::keybd_event($entry[1], 0, 2, [UIntPtr]::Zero)
+        [NativeMenuTest]::keybd_event(0x12, 0x38, 2, [UIntPtr]::Zero); $altDown = $false
+        Start-Sleep -Milliseconds 1000
+        if (![NativeMenuTest]::GetGUIThreadInfo($thread, [ref]$gui) -or ($gui.flags -band 4) -eq 0 -or ([NativeMenuTest]::GetMenuState($menu, $entry[0], 0x400) -band 0x80) -eq 0) { throw "Alt access key did not open menu position $($entry[0])." }
+        [NativeMenuTest]::keybd_event(0x1b, 0, 0, [UIntPtr]::Zero)
+        [NativeMenuTest]::keybd_event(0x1b, 0, 2, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 600
+    }
+    Write-Output 'Alt+E, O, V, S and H opened their respective native menus.'
     [NativeMenuTest]::keybd_event(0x12, 0x38, 0, [UIntPtr]::Zero); $altDown = $true
     [NativeMenuTest]::keybd_event(0x46, 0, 0, [UIntPtr]::Zero)
     [NativeMenuTest]::keybd_event(0x46, 0, 2, [UIntPtr]::Zero)
