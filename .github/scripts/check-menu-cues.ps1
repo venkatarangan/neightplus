@@ -12,6 +12,8 @@ public static class NativeMenuTest {
     [DllImport("user32.dll")] public static extern IntPtr GetMenu(IntPtr h);
     [DllImport("user32.dll")] public static extern bool GetMenuItemRect(IntPtr h, IntPtr menu, uint item, out RECT rect);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetMenuStringW(IntPtr menu, uint item, StringBuilder text, int max, uint flags);
+    [DllImport("user32.dll")] public static extern IntPtr GetSubMenu(IntPtr menu, int item);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool ModifyMenuW(IntPtr menu, uint item, uint flags, UIntPtr id, string text);
     [DllImport("user32.dll")] public static extern uint GetMenuState(IntPtr menu, uint item, uint flags);
     [DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr h, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] public static extern bool DrawMenuBar(IntPtr h);
@@ -67,7 +69,17 @@ try {
         if ($base.GetPixel($x,$y).ToArgb() -ne $replayed.GetPixel($x,$y).ToArgb()) { $replayDiff++ }
     }}
     Write-Output "Native system-key replay changed pixels=$replayDiff."
-    $base.Dispose(); $held.Dispose(); $replayed.Dispose()
+    $sub = [NativeMenuTest]::GetSubMenu($menu, 0)
+    if (![NativeMenuTest]::ModifyMenuW($menu, 0, 0x410, [UIntPtr]$sub.ToInt64(), "&F$([char]0x0332)ile")) { throw 'Could not change diagnostic menu label.' }
+    [NativeMenuTest]::DrawMenuBar($hwnd) | Out-Null
+    Start-Sleep -Milliseconds 500
+    $combined = Capture-MenuItem $rect (Join-Path $env:RUNNER_TEMP 'menu-combining.png')
+    $combinedDiff = 0
+    for ($y = 0; $y -lt $base.Height; $y++) { for ($x = 0; $x -lt $base.Width; $x++) {
+        if ($base.GetPixel($x,$y).ToArgb() -ne $combined.GetPixel($x,$y).ToArgb()) { $combinedDiff++ }
+    }}
+    Write-Output "Combining underline changed pixels=$combinedDiff."
+    $base.Dispose(); $held.Dispose(); $replayed.Dispose(); $combined.Dispose()
     Write-Output "Menu capture $($rect.Right-$rect.Left)x$($rect.Bottom-$rect.Top); colors=$($distinct.Count); UI state=$stateBefore -> $stateAfter; changed pixels=$diff."
     if ($distinct.Count -lt 4) { throw 'The menu capture is blank; an interactive visible Windows desktop is required.' }
     if ($diff -lt 2) { throw 'Holding Alt did not visibly change the File menu access-key cue.' }
