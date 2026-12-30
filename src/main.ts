@@ -1080,6 +1080,7 @@ document.addEventListener('keydown', event => {
     if (event.key === 'Alt' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !blocked && !event.repeat) {
       menuAltPending = true;
       event.preventDefault();
+      void invoke('open_menu', { key: 'cues' }).catch(notice);
       return;
     }
     if (event.key === 'Alt' && menuAltPending) { event.preventDefault(); return; }

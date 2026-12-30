@@ -54,7 +54,11 @@ try {
     await page.keyboard.press('Alt+f');
     await page.waitForFunction(() => window.calls.some(call => call.command === 'open_menu' && call.args.key === 'f'));
     await page.keyboard.press('F10');
-    await page.keyboard.press('Alt');
+    const cueCount = await page.evaluate(() => window.calls.filter(call => call.command === 'open_menu' && call.args.key === 'cues').length);
+    await page.keyboard.down('Alt');
+    await page.waitForFunction(count => window.calls.filter(call => call.command === 'open_menu' && call.args.key === 'cues').length === count + 1, cueCount);
+    assert.equal(await page.evaluate(() => window.calls.filter(call => call.command === 'open_menu' && call.args.key === '').length), 1, 'Alt reveals menu cues while held');
+    await page.keyboard.up('Alt');
     await page.waitForFunction(() => window.calls.filter(call => call.command === 'open_menu' && call.args.key === '').length === 2);
     await page.keyboard.press('Control+f');
     const findInput = page.locator('#find-text');
