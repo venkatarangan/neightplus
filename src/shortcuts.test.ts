@@ -10,7 +10,7 @@ test('every advertised native editor accelerator also works in the focused webvi
   const entries = menu.matchAll(/[AC]\(\s*"(\w+)",\s*"[^"]+",\s*"([^"]+)"/g);
   let tested = 0;
   for (const [, id, binding] of entries) {
-    if (id === 'quit') continue; // application lifecycle is native
+    if (id === 'quit' || id === 'fullscreen') continue; // lifecycle is native; fullscreen has platform-specific entries below
     for (const mac of [true, false]) {
       const primary = binding.includes('CmdOrCtrl');
       const key = binding.split('+').at(-1)!;
@@ -63,6 +63,9 @@ test('leave native text edits and alternate modifiers alone', () => {
 });
 
 test('full screen uses the browser shortcut for each desktop platform', () => {
+  const menu = readFileSync(new URL('../src-tauri/src/menu.rs', import.meta.url), 'utf8');
+  assert.match(menu, /A\("fullscreen", "Full Screen", "Control\+Super\+F"\)/);
+  assert.match(menu, /A\("fullscreen", "Full Screen", "F11"\)/);
   assert.equal(shortcutLabel('fullscreen', false), 'F11');
   assert.equal(shortcutLabel('fullscreen', true), 'Ctrl+Cmd+F');
   assert.equal(shortcut({ ...ctrl, key: 'F11', code: 'F11', ctrlKey: false }, false), 'fullscreen');

@@ -1085,7 +1085,7 @@ document.addEventListener('keydown', event => {
     return;
   }
   event.preventDefault();
-  if (action === 'fullscreen' && !booting && !controller.busy && !event.repeat) {
+  if (action === 'fullscreen' && !booting && !toolBusy && !controller.busy && !document.querySelector('dialog[open]') && !event.repeat) {
     void toggleFullscreen().catch(notice);
     return;
   }

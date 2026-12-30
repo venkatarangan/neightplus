@@ -57,15 +57,21 @@ The standalone executable is in `src-tauri/target/x86_64-pc-windows-msvc/release
 
 ## Build on macOS
 
-On Apple Silicon with macOS 15 or later, install Xcode Command Line Tools, Node.js 24 or later and Rust stable.
+On Apple Silicon with macOS 15 or later, install [Xcode and its command-line tools](https://v2.tauri.app/start/prerequisites/#macos), [Node.js 24 or later](https://nodejs.org/) and [Rust stable](https://rustup.rs/). Accept the Xcode license and select Xcode with `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`.
 
 ```sh
+git clone https://github.com/venkatarangan/neightplus.git
+cd neightplus
+rustup target add aarch64-apple-darwin
 npm ci
-npm run tauri build -- --target aarch64-apple-darwin --bundles app
+npm test
+npm run tauri build -- --target aarch64-apple-darwin --bundles app -- --locked
 open src-tauri/target/aarch64-apple-darwin/release/bundle/macos/NeightPlus.app
 ```
 
-For development and testing, see [Development](DEVELOPMENT.md). The [project site](https://venkatarangan.github.io/neightplus/) and [issue tracker](https://github.com/venkatarangan/neightplus/issues) provide more information.
+The macOS GitHub Actions workflow can also build an unsigned Apple Silicon app as a downloadable artifact. An unsigned build is for testing; distribution and Mac App Store submission require Apple signing and additional configuration described in [the Mac App Store handover](handover/macos-app-store.md).
+
+For development and testing, see [Development](DEVELOPMENT.md). The [project site](https://plus.neight.app/) and [issue tracker](https://github.com/venkatarangan/neightplus/issues) provide more information.
 
 ## Privacy and license
 

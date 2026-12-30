@@ -21,7 +21,7 @@ This handover contains project information only. Update its status as the work p
 - The latest Windows standalone executable is under the NeightPlus-Windows-preview folder. Browser smoke checks, 64 JavaScript tests, 19 Rust tests and Windows cross-compilation passed. macOS modules were cross-checked, but the full macOS app was not built in this environment.
 - The README, site and guides were shortened and updated for a standalone application. New writing and Markdown screenshots use the supplied reference text. A new social preview is in the site assets.
 - Added fullscreen with platform shortcuts and edge-revealed controls, grouped editor and toolbar menus, moved writing modes to View, and updated About and the site acknowledgments. Fullscreen still needs a native desktop check, particularly on macOS.
-- Prepared a Microsoft Store listing in `store/microsoft-store-listing.md`, an MSIX manifest and build script in `packaging/msix/`, and a local draft MSIX. The draft uses a fictitious identity. Rebuild with the real Partner Center identity and test on Windows before submission.
+- Prepared a Microsoft Store listing in `store/microsoft-store-listing.md`, an MSIX manifest and build script in `packaging/msix/`, and a local unsigned MSIX using the supplied Partner Center identity. Test the package on Windows and run the Windows App Certification Kit before submission.
 - The Mac App Store build and signing instructions are in `handover/macos-app-store.md`. No Apple credentials or submission have been prepared.
 
 ## Publishing

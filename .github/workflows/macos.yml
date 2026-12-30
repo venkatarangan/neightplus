@@ -1,0 +1,33 @@
+name: macOS build
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  apple-silicon:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - name: Set up Rust
+        run: rustup target add aarch64-apple-darwin
+      - run: npm ci
+      - run: npm test
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - run: npm run tauri build -- --target aarch64-apple-darwin --bundles app -- --locked
+      - name: Archive app bundle
+        run: ditto -c -k --sequesterRsrc --keepParent src-tauri/target/aarch64-apple-darwin/release/bundle/macos/NeightPlus.app "$RUNNER_TEMP/NeightPlus-macos-arm64.zip"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: neightplus-macos-arm64-unsigned
+          path: ${{ runner.temp }}/NeightPlus-macos-arm64.zip
+          if-no-files-found: error

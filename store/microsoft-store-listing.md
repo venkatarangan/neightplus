@@ -49,13 +49,14 @@ Enter each item as a separate keyword.
 
 - Category: Productivity
 - Listing language: English
-- Website: https://venkatarangan.github.io/neightplus/
+- Website: https://plus.neight.app/
 - Privacy policy: https://github.com/venkatarangan/neightplus/blob/main/PRIVACY.md
 - Support: https://github.com/venkatarangan/neightplus/issues
 - Source license: https://github.com/venkatarangan/neightplus/blob/main/LICENSE
+- Publisher display name: Little Feet Services Pvt Ltd
 - Developed by: [Enter the publisher's preferred developer name]
 - Price, markets and age ratings: [Complete in Partner Center]
-- Reserved app name, package identity and publisher: [Copy exact values from Partner Center]
+- Reserved app name and package identity: [Confirm against Partner Center]
 
 ## Screenshots
 

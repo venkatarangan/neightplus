@@ -123,7 +123,10 @@ const VIEW: &[Entry] = &[
     A("techie", "Techie (நுட்பர்) Mode", ""),
     G("Save Current Settings to", MODES),
     D,
-    A("fullscreen", "Full Screen", ""),
+    #[cfg(target_os = "macos")]
+    A("fullscreen", "Full Screen", "Control+Super+F"),
+    #[cfg(not(target_os = "macos"))]
+    A("fullscreen", "Full Screen", "F11"),
     D,
     G("Line Spacing", SPACING),
     G("Margins", MARGINS),
