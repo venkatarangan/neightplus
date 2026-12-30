@@ -26,11 +26,15 @@ pub fn menu_sync(
 // WebView2 receives keyboard focus, so forward menu access keys to the
 // containing Win32 window. Windows then handles navigation and selection.
 #[tauri::command]
-pub fn open_menu(window: WebviewWindow, key: String) -> Result<(), String> {
+pub fn open_menu(
+    window: WebviewWindow,
+    menu: State<'_, MenuState>,
+    key: String,
+) -> Result<(), String> {
     local(&window)?;
     if !matches!(
         key.as_str(),
-        "" | "cues" | "f" | "e" | "m" | "o" | "v" | "s" | "h"
+        "" | "cues" | "hide_cues" | "f" | "e" | "m" | "o" | "v" | "s" | "h"
     ) {
         return Err("Unknown menu access key".into());
     }
@@ -40,7 +44,10 @@ pub fn open_menu(window: WebviewWindow, key: String) -> Result<(), String> {
             DrawMenuBar, PostMessageW, SendMessageW, SC_KEYMENU, UISF_HIDEACCEL, UIS_CLEAR,
             WM_CHANGEUISTATE, WM_SYSCOMMAND,
         };
-        if window.is_menu_visible().map_err(|e| e.to_string())? {
+        if key == "hide_cues" {
+            menu.set_access_key_cues(false).map_err(|e| e.to_string())?;
+        } else if window.is_menu_visible().map_err(|e| e.to_string())? {
+            menu.set_access_key_cues(true).map_err(|e| e.to_string())?;
             let hwnd = window.hwnd().map_err(|e| e.to_string())?;
             // The WebView handles Alt, so explicitly reveal the native menu's
             // access-key underlines before activating it.
@@ -62,6 +69,8 @@ pub fn open_menu(window: WebviewWindow, key: String) -> Result<(), String> {
             }
         }
     }
+    #[cfg(not(target_os = "windows"))]
+    let _ = menu;
     Ok(())
 }
 

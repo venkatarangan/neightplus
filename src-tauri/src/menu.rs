@@ -175,9 +175,26 @@ pub struct MenuState {
     export: Option<MenuItem<Wry>>,
     markdown: Option<Submenu<Wry>>,
     export_mnemonic: Option<char>,
+    top_level: Vec<(Submenu<Wry>, &'static str)>,
 }
 
 impl MenuState {
+    pub fn set_access_key_cues(&self, visible: bool) -> Result<()> {
+        #[cfg(windows)]
+        let visible = visible && !always_show_access_keys();
+        for (menu, title) in &self.top_level {
+            let desired = if visible {
+                underline_access_key(title)
+            } else {
+                (*title).to_owned()
+            };
+            if menu.text()? != desired {
+                menu.set_text(desired)?;
+            }
+        }
+        Ok(())
+    }
+
     pub fn sync(&self, checked: &[String], markdown: bool) -> Result<()> {
         for (id, entry) in &self.checks {
             let desired = checked.iter().any(|name| name == id);
@@ -216,6 +233,87 @@ fn set_submenu_enabled(menu: &Submenu<Wry>, enabled: bool) -> Result<()> {
         }
     }
     menu.set_enabled(enabled)
+}
+
+#[cfg(windows)]
+fn always_show_access_keys() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETKEYBOARDCUES};
+    let mut enabled = 0i32;
+    unsafe {
+        SystemParametersInfoW(SPI_GETKEYBOARDCUES, 0, &mut enabled as *mut _ as _, 0) != 0
+            && enabled != 0
+    }
+}
+
+// Menu loops consume Escape and mouse clicks before the WebView sees them.
+// Restore the labels once Windows exits a native menu loop.
+#[cfg(windows)]
+fn install_cue_cleanup(app: &App) -> Result<()> {
+    use windows_sys::Win32::{
+        Foundation::HWND,
+        UI::{
+            Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
+            WindowsAndMessaging::{PostMessageW, WM_APP, WM_EXITMENULOOP, WM_NCDESTROY},
+        },
+    };
+    const HIDE_CUES: u32 = WM_APP + 0x439;
+    unsafe extern "system" fn callback(
+        hwnd: HWND,
+        msg: u32,
+        wparam: usize,
+        lparam: isize,
+        id: usize,
+        data: usize,
+    ) -> isize {
+        if msg == HIDE_CUES {
+            let handle = unsafe { &*(data as *const tauri::AppHandle) };
+            if let Some(menu) = handle.try_state::<MenuState>() {
+                let _ = menu.set_access_key_cues(false);
+            }
+            return 0;
+        }
+        if msg == WM_EXITMENULOOP {
+            let result = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+            // Post a private message so USER32 has completely unwound the menu loop.
+            unsafe { PostMessageW(hwnd, HIDE_CUES, 0, 0) };
+            return result;
+        }
+        if msg == WM_NCDESTROY {
+            unsafe {
+                RemoveWindowSubclass(hwnd, Some(callback), id);
+                drop(Box::from_raw(data as *mut tauri::AppHandle));
+            }
+        }
+        unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+    }
+    let Some(window) = app.get_webview_window("main") else {
+        return Ok(());
+    };
+    let hwnd = window.hwnd()?;
+    let data = Box::into_raw(Box::new(app.handle().clone()));
+    if unsafe { SetWindowSubclass(hwnd.0 as _, Some(callback), 0x4e504b43, data as usize) } == 0 {
+        unsafe {
+            drop(Box::from_raw(data));
+        }
+        return Err(std::io::Error::last_os_error().into());
+    }
+    Ok(())
+}
+
+// Keep the native ampersand mnemonic and add a visible underline to its letter.
+fn underline_access_key(title: &str) -> String {
+    let mut output = String::with_capacity(title.len() + 2);
+    let mut after_marker = false;
+    for c in title.chars() {
+        output.push(c);
+        if after_marker {
+            output.push('\u{0332}');
+            after_marker = false;
+        } else if c == '&' {
+            after_marker = true;
+        }
+    }
+    output
 }
 
 // Assign each Windows menu entry a distinct access key within its submenu.
@@ -386,10 +484,15 @@ pub fn install(app: &App) -> Result<()> {
         if label == markdown {
             state.markdown = Some(entry.clone());
         }
+        if cfg!(windows) {
+            state.top_level.push((entry.clone(), label));
+        }
         menu = menu.item(&entry);
     }
     app.set_menu(menu.build()?)?;
     app.manage(state);
+    #[cfg(windows)]
+    install_cue_cleanup(app)?;
     Ok(())
 }
 
@@ -424,6 +527,8 @@ mod tests {
 
     #[test]
     fn windows_menus_have_unique_access_keys() {
+        assert_eq!(underline_access_key("&File"), "&F\u{0332}ile");
+        assert_eq!(underline_access_key("F&ormat"), "F&o\u{0332}rmat");
         for menu in [FILE, EDIT, MARKDOWN, FORMAT, VIEW, SETTINGS, HELP] {
             verify_keys(menu);
         }

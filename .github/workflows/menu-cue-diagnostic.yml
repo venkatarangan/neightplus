@@ -6,21 +6,34 @@ on:
 permissions:
   contents: read
 jobs:
-  baseline:
+  candidate:
     runs-on: windows-2025
+    env:
+      RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-msvc
     steps:
       - uses: actions/checkout@v5
-      - name: Download 0.4.5 baseline
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download v0.4.5 --pattern NeightPlus_0.4.5_x64.exe --dir $env:RUNNER_TEMP
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm run test:editor
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - run: npm run tauri build -- --target x86_64-pc-windows-msvc --no-bundle -- --locked
       - name: Check menu pixels while Alt is held
         shell: pwsh
-        run: ./.github/scripts/check-menu-cues.ps1 -Executable "$env:RUNNER_TEMP/NeightPlus_0.4.5_x64.exe"
+        run: ./.github/scripts/check-menu-cues.ps1 -Executable 'src-tauri/target/x86_64-pc-windows-msvc/release/neightplus.exe'
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: menu-cue-diagnostic
           path: ${{ runner.temp }}/menu-*.png
           if-no-files-found: ignore
+      - uses: actions/upload-artifact@v6
+        if: success()
+        with:
+          name: neightplus-windows-x64-cue-tested
+          path: src-tauri/target/x86_64-pc-windows-msvc/release/neightplus.exe

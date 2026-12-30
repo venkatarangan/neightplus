@@ -1058,12 +1058,21 @@ splitter.addEventListener('keydown', event => {
   split(Number(splitter.getAttribute('aria-valuenow')) + (event.key === 'ArrowRight' ? 5 : -5));
 });
 let menuAltPending = false;
+let menuCuesVisible = false;
+function hideMenuCues() {
+  if (!menuCuesVisible) return;
+  menuCuesVisible = false;
+  void invoke('open_menu', { key: 'hide_cues' }).catch(notice);
+}
 const windows = /Win/i.test(navigator.platform);
 document.addEventListener('keydown', event => {
   const inComposition = composing || event.isComposing || event.keyCode === 229;
   const renaming = !renameForm.hidden;
   const blocked = inComposition || booting || toolBusy || controller.busy || renaming || Boolean(document.querySelector('dialog[open]'));
-  if (event.key !== 'Alt') menuAltPending = false;
+  if (event.key !== 'Alt') {
+    menuAltPending = false;
+    if (!windowsMenuKey(event)) hideMenuCues();
+  }
   taps.down(event.code, performance.now(), !blocked && !event.altKey && !event.metaKey && !event.shiftKey, event.repeat);
   if (event.defaultPrevented || event.getModifierState('AltGraph')) return;
   if (event.key === 'Escape' && renaming && !inComposition) {
@@ -1079,6 +1088,7 @@ document.addEventListener('keydown', event => {
   if (windows) {
     if (event.key === 'Alt' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !blocked && !event.repeat) {
       menuAltPending = true;
+      menuCuesVisible = true;
       event.preventDefault();
       void invoke('open_menu', { key: 'cues' }).catch(notice);
       return;
@@ -1087,7 +1097,10 @@ document.addEventListener('keydown', event => {
     const key = windowsMenuKey(event);
     if (!blocked && (key || (event.key === 'F10' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey))) {
       event.preventDefault();
-      if (!event.repeat) void invoke('open_menu', { key: key ?? '' }).catch(notice);
+      if (!event.repeat) {
+        menuCuesVisible = true;
+        void invoke('open_menu', { key: key ?? '' }).catch(notice);
+      }
       return;
     }
   }
@@ -1123,7 +1136,8 @@ document.addEventListener('keyup', event => {
   if (taps.up(event.code, performance.now()) && settings.quickSwitch && !composing && !controller.busy && !toolBusy) dispatch('layoutToggle');
 });
 window.addEventListener('blur', () => { menuAltPending = false; taps.reset(); });
-document.addEventListener('pointerdown', () => { menuAltPending = false; taps.reset(); });
+window.addEventListener('focus', () => { if (!menuAltPending) hideMenuCues(); });
+document.addEventListener('pointerdown', () => { menuAltPending = false; hideMenuCues(); taps.reset(); });
 document.addEventListener('dragover', event => event.preventDefault());
 document.addEventListener('drop', event => event.preventDefault());
 let zoomMotion = 0;

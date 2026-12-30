@@ -26,7 +26,7 @@ This handover contains project information only. Update its status as the work p
 
 ## Publishing
 
-Version 0.4.5 restores Windows menu access-key underlines while Alt is held and retains the 0.4.4 keyboard shortcut fixes. The About dialog and site use the current application version. The public macOS 0.4.1 download predates these changes. Check the branch, generated assets, documentation links, and release status when continuing work. Future Windows releases should publish only the standalone executable and its license notices.
+Version 0.4.6 updates Windows menu access-key underline rendering after 0.4.5 failed to show visible cues. The About dialog and site use the current application version. The public macOS 0.4.1 download predates these changes. Check the branch, generated assets, documentation links, and release status when continuing work. Future Windows releases should publish only the standalone executable and its license notices.
 
 ## User preferences
 
@@ -42,3 +42,8 @@ Use Sol for a quick review. Keep documentation short and direct. Treat NeightPlu
 
 - Alt keydown requests Windows to reveal menu access-key underlines and redraws the menu bar; releasing Alt activates the menu. Alt-letter and F10 still use the native menu path.
 - The browser smoke test checks the keydown request and menu activation sequence. Verify the visible underlines and native menu navigation interactively in the packaged Windows application before Store submission.
+
+## Alt cue rendering in 0.4.6
+
+- Windows menu bar access-key labels receive a visible combining underline while keyboard cues are active, preserving each native ampersand mnemonic. Labels return to normal when the editor regains input.
+- A Windows visual test captures the File menu before and during Alt and checks for actual changed pixels. Native menu navigation and the Store package should also be checked on a Windows desktop before submission.

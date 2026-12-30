@@ -61,6 +61,7 @@ try {
     await page.keyboard.up('Alt');
     await page.waitForFunction(() => window.calls.filter(call => call.command === 'open_menu' && call.args.key === '').length === 2);
     await page.keyboard.press('Control+f');
+    await page.waitForFunction(() => window.calls.some(call => call.command === 'open_menu' && call.args.key === 'hide_cues'));
     const findInput = page.locator('#find-text');
     await findInput.focus();
     const prevented = await findInput.evaluate(input => !input.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', ctrlKey: true, bubbles: true, cancelable: true })));
