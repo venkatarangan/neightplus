@@ -12,7 +12,7 @@ import {
   DEFAULT_SETTINGS, STATUS_FIELDS, documentFilename, externalLink, graphemeCount, isMarkdown, findLiteral, matchesLiteral, offsetForLine,
   lineNumber, replaceLiteral, settingsFrom, type Settings,
 } from './writing';
-import { bindings, shortcut, shortcutLabel } from './shortcuts';
+import { bindings, shortcut, shortcutLabel, windowsMenuKey } from './shortcuts';
 import { shareDocument } from './share';
 import { toggleFullscreen } from './fullscreen';
 import { EditorStatistics } from './statistics';
@@ -1013,7 +1013,7 @@ findPanel.addEventListener('keydown', event => {
 // should explicitly submit the primary action and respect native validation.
 for (const dialog of [goToDialog, element<HTMLDialogElement>('options')]) {
   dialog.addEventListener('keydown', event => {
-    if (event.key !== 'Enter' || event.isComposing || event.defaultPrevented || !(event.target instanceof HTMLInputElement)) return;
+    if (event.key !== 'Enter' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing || event.defaultPrevented || !(event.target instanceof HTMLInputElement)) return;
     event.preventDefault();
     dialog.querySelector<HTMLButtonElement>('button[value="go"], button[value="apply"]')?.click();
   });
@@ -1053,14 +1053,17 @@ splitter.addEventListener('pointermove', event => {
   split((event.clientX - bounds.left) / bounds.width * 100);
 });
 splitter.addEventListener('keydown', event => {
-  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  if ((event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
   event.preventDefault();
   split(Number(splitter.getAttribute('aria-valuenow')) + (event.key === 'ArrowRight' ? 5 : -5));
 });
+let menuAltPending = false;
+const windows = /Win/i.test(navigator.platform);
 document.addEventListener('keydown', event => {
   const inComposition = composing || event.isComposing || event.keyCode === 229;
   const renaming = !renameForm.hidden;
   const blocked = inComposition || booting || toolBusy || controller.busy || renaming || Boolean(document.querySelector('dialog[open]'));
+  if (event.key !== 'Alt') menuAltPending = false;
   taps.down(event.code, performance.now(), !blocked && !event.altKey && !event.metaKey && !event.shiftKey, event.repeat);
   if (event.defaultPrevented || event.getModifierState('AltGraph')) return;
   if (event.key === 'Escape' && renaming && !inComposition) {
@@ -1073,6 +1076,20 @@ document.addEventListener('keydown', event => {
     hideFind();
     return;
   }
+  if (windows) {
+    if (event.key === 'Alt' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !blocked && !event.repeat) {
+      menuAltPending = true;
+      event.preventDefault();
+      return;
+    }
+    if (event.key === 'Alt' && menuAltPending) { event.preventDefault(); return; }
+    const key = windowsMenuKey(event);
+    if (!blocked && (key || (event.key === 'F10' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey))) {
+      event.preventDefault();
+      if (!event.repeat) void invoke('open_menu', { key: key ?? '' }).catch(notice);
+      return;
+    }
+  }
   const action = shortcut(event, mac);
   if (!action) {
     // Never let a browser reload shortcut discard a draft.
@@ -1084,21 +1101,28 @@ document.addEventListener('keydown', event => {
     if (event.key === 'F5' || action === 'refreshPreview') event.preventDefault();
     return;
   }
+  if (!blocked && event.target instanceof HTMLInputElement && !['save', 'saveAs', 'new', 'newWindow', 'open', 'find', 'findNext',
+    'findPrevious', 'replace', 'goTo', 'layout1', 'layout2', 'shortcuts'].includes(action) && action !== 'fullscreen') return;
   event.preventDefault();
   if (action === 'fullscreen' && !booting && !toolBusy && !controller.busy && !document.querySelector('dialog[open]') && !event.repeat) {
     void toggleFullscreen().catch(notice);
     return;
   }
   if (blocked || (event.repeat && !['findNext', 'findPrevious', 'zoomIn', 'zoomOut'].includes(action))) return;
-  if (event.target instanceof HTMLInputElement && !['save', 'saveAs', 'new', 'newWindow', 'open', 'find', 'findNext',
-    'findPrevious', 'replace', 'goTo', 'layout1', 'layout2', 'shortcuts'].includes(action)) return;
   dispatch(action);
 }, { capture: true });
 document.addEventListener('keyup', event => {
+  if (windows && event.key === 'Alt' && menuAltPending) {
+    menuAltPending = false;
+    if (!composing && !booting && !toolBusy && !controller.busy && renameForm.hidden && !document.querySelector('dialog[open]')) {
+      event.preventDefault();
+      void invoke('open_menu', { key: '' }).catch(notice);
+    }
+  }
   if (taps.up(event.code, performance.now()) && settings.quickSwitch && !composing && !controller.busy && !toolBusy) dispatch('layoutToggle');
 });
-window.addEventListener('blur', () => taps.reset());
-document.addEventListener('pointerdown', () => taps.reset());
+window.addEventListener('blur', () => { menuAltPending = false; taps.reset(); });
+document.addEventListener('pointerdown', () => { menuAltPending = false; taps.reset(); });
 document.addEventListener('dragover', event => event.preventDefault());
 document.addEventListener('drop', event => event.preventDefault());
 let zoomMotion = 0;

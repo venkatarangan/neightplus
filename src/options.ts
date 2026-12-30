@@ -59,7 +59,7 @@ export function options(title: string, fields: Field[], description = '', extras
         search.addEventListener('input', populate);
         search.addEventListener('keydown', event => {
           if (event.key !== 'ArrowDown' && event.key !== 'Enter') return;
-          if (event.isComposing) return;
+          if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
           event.preventDefault();
           if (select.options[0] && !select.options[0].disabled) {
             if (select.selectedIndex < 0) select.selectedIndex = 0;

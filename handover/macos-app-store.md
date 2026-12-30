@@ -1,6 +1,6 @@
 # macOS App Store build handover
 
-Prepare the current NeightPlus source on a Mac for App Store submission. The Windows 0.4.3 build and macOS-specific code checks do not establish that the current app works on macOS or is ready for App Review.
+Prepare the current NeightPlus source on a Mac for App Store submission. The Windows 0.4.4 build and macOS-specific code checks do not establish that the current app works on macOS or is ready for App Review.
 
 ## Prepare the Mac
 

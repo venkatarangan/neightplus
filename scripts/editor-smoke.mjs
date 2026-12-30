@@ -42,10 +42,30 @@ try {
       },
     };
   });
+  if (process.platform === 'linux') await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'platform', { value: 'Win32' });
+  });
   await page.goto(url);
   const editor = page.locator('#editor');
   await editor.waitFor({ state: 'visible' });
   await page.waitForFunction(() => window.calls.some(call => call.command === 'editor_ready'));
+  if (process.platform !== 'darwin') {
+    await editor.focus();
+    await page.keyboard.press('Alt+f');
+    await page.waitForFunction(() => window.calls.some(call => call.command === 'open_menu' && call.args.key === 'f'));
+    await page.keyboard.press('F10');
+    await page.keyboard.press('Alt');
+    await page.waitForFunction(() => window.calls.filter(call => call.command === 'open_menu' && call.args.key === '').length === 2);
+    await page.keyboard.press('Control+f');
+    const findInput = page.locator('#find-text');
+    await findInput.focus();
+    const prevented = await findInput.evaluate(input => !input.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', ctrlKey: true, bubbles: true, cancelable: true })));
+    assert.equal(prevented, false, 'editor formatting shortcuts do not consume input field shortcuts');
+    await page.keyboard.down('Alt');
+    await page.keyboard.press('Escape');
+    await page.keyboard.up('Alt');
+    assert.equal(await page.evaluate(() => window.calls.filter(call => call.command === 'open_menu' && call.args.key === '').length), 2, 'Alt+Escape does not activate the menu');
+  }
   await editor.fill('தமிழ் in fullscreen');
   await page.keyboard.press(`${mod}+Shift+l`);
   await page.locator('#gutter').waitFor({ state: 'visible' });

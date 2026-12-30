@@ -657,7 +657,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             pick, activate, rename_document, save, title, finish, editor_ready, resume_document, configure_resume,
             recovery, checkpoint, clear_recovery, clipboard_text, input_layout, open_external, export_pdf, finish_pdf_export,
-            native::menu_sync, native::fullscreen, native::keyboard_layouts, native::switch_layout, native::fonts, native::pdf_font,
+            native::menu_sync, native::open_menu, native::fullscreen, native::keyboard_layouts, native::switch_layout, native::fonts, native::pdf_font,
             native::debug_info, native::show_debug_path, native::new_window, native::recovery_folder, native::empty_recovery,
             native::writing_folders, native::copy_text, native::probe_url, native::default_markdown,
             native::mode_preset, native::markdown_image, share::share_text

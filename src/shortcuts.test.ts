@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { shortcut, shortcutLabel } from './shortcuts.ts';
+import { shortcut, shortcutLabel, windowsMenuKey } from './shortcuts.ts';
 
 const ctrl = { ctrlKey: true, altKey: false, metaKey: false, shiftKey: false, code: 'KeyS', key: 's' };
 
@@ -73,4 +73,27 @@ test('full screen uses the browser shortcut for each desktop platform', () => {
   assert.equal(shortcut({ ...ctrl, key: 'f', code: 'KeyF', metaKey: true }, true), 'fullscreen');
   assert.equal(shortcut({ ...ctrl, key: 'க', code: 'KeyF', metaKey: true }, true), 'fullscreen');
   assert.equal(shortcut({ ...ctrl, key: 'f', code: 'KeyF', metaKey: true }, false), undefined);
+});
+
+test('modified function keys do not trigger unmodified commands', () => {
+  for (const mac of [false, true]) for (const key of ['F3', 'F5', 'F11']) for (const shiftKey of [false, true]) {
+    assert.equal(shortcut({ ...ctrl, key, code: key, ctrlKey: !mac, metaKey: mac, shiftKey }, mac), undefined);
+  }
+});
+
+test('Windows menu access keys support Tamil physical keys and reject other modifiers', () => {
+  const alt = { ...ctrl, ctrlKey: false, altKey: true, key: 'க', code: 'KeyF' };
+  assert.equal(windowsMenuKey(alt), 'f');
+  assert.equal(windowsMenuKey({ ...alt, key: 'e', code: 'KeyF' }), 'e');
+  assert.equal(windowsMenuKey({ ...alt, ctrlKey: true }), undefined);
+  assert.equal(windowsMenuKey({ ...alt, key: 'x', code: 'KeyX' }), undefined);
+});
+
+test('shifted characters on international layouts retain their advertised bindings', () => {
+  for (const mac of [false, true]) {
+    const event = { ...ctrl, ctrlKey: !mac, metaKey: mac, shiftKey: true };
+    assert.equal(shortcut({ ...event, key: '/', code: 'Digit7' }, mac), 'shortcuts');
+    assert.equal(shortcut({ ...event, key: '1', code: 'Digit1' }, mac), 'h1');
+    assert.equal(shortcut({ ...event, key: 's', code: 'KeyS' }, mac), 'saveAs');
+  }
 });

@@ -174,6 +174,7 @@ pub struct MenuState {
     checks: HashMap<&'static str, CheckMenuItem<Wry>>,
     export: Option<MenuItem<Wry>>,
     markdown: Option<Submenu<Wry>>,
+    export_mnemonic: Option<char>,
 }
 
 impl MenuState {
@@ -190,6 +191,7 @@ impl MenuState {
             } else {
                 "Export Text to PDF…"
             };
+            let label = with_mnemonic(label, self.export_mnemonic);
             if export.text()? != label {
                 export.set_text(label)?;
             }
@@ -214,6 +216,33 @@ fn set_submenu_enabled(menu: &Submenu<Wry>, enabled: bool) -> Result<()> {
         }
     }
     menu.set_enabled(enabled)
+}
+
+// Assign each Windows menu entry a distinct access key within its submenu.
+fn with_mnemonic(title: &str, mnemonic: Option<char>) -> String {
+    if let Some(key) = mnemonic {
+        if let Some((index, _)) = title
+            .char_indices()
+            .find(|(_, c)| c.eq_ignore_ascii_case(&key))
+        {
+            let mut result = title.to_owned();
+            result.insert(index, '&');
+            return result;
+        }
+        return format!("{title} (&{})", key.to_ascii_uppercase());
+    }
+    title.to_owned()
+}
+
+fn next_mnemonic(title: &str, used: &mut Vec<char>) -> Option<char> {
+    let key = title
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .find(|c| !used.contains(c))
+        .or_else(|| ('a'..='z').find(|c| !used.contains(c)))?;
+    used.push(key);
+    Some(key)
 }
 
 // Windows routes application shortcuts through the focused WebView. Keep
@@ -241,19 +270,41 @@ fn submenu(
     state: &mut MenuState,
 ) -> Result<tauri::menu::Submenu<Wry>> {
     let mut menu = SubmenuBuilder::new(app, title);
+    let mut used = Vec::new();
     for entry in entries {
         menu = match entry {
             D => menu.separator(),
-            G(label, children) => menu.item(&submenu(app, label, children, state)?),
+            G(label, children) => {
+                let key = if cfg!(windows) {
+                    next_mnemonic(label, &mut used)
+                } else {
+                    None
+                };
+                menu.item(&submenu(app, &with_mnemonic(label, key), children, state)?)
+            }
             A(id, label, shortcut) => {
-                let action = item(app, id, label, shortcut)?;
+                let key = if cfg!(windows) {
+                    next_mnemonic(label, &mut used)
+                } else {
+                    None
+                };
+                let action = item(app, id, &with_mnemonic(label, key), shortcut)?;
                 if *id == "exportPdf" {
                     state.export = Some(action.clone());
+                    state.export_mnemonic = key;
                 }
                 menu.item(&action)
             }
             C(id, label, shortcut) => {
-                let mut builder = CheckMenuItemBuilder::with_id(*id, menu_label(label, shortcut));
+                let key = if cfg!(windows) {
+                    next_mnemonic(label, &mut used)
+                } else {
+                    None
+                };
+                let mut builder = CheckMenuItemBuilder::with_id(
+                    *id,
+                    menu_label(&with_mnemonic(label, key), shortcut),
+                );
                 if !cfg!(windows) && !shortcut.is_empty() {
                     builder = builder.accelerator(shortcut);
                 }
@@ -262,13 +313,32 @@ fn submenu(
                 menu.item(&action)
             }
             R(role) => {
+                let title = match *role {
+                    "undo" => "Undo",
+                    "redo" => "Redo",
+                    "cut" => "Cut",
+                    "copy" => "Copy",
+                    "paste" => "Paste",
+                    "selectAll" => "Select All",
+                    _ => unreachable!(),
+                };
+                let key = if cfg!(windows) {
+                    next_mnemonic(title, &mut used)
+                } else {
+                    None
+                };
+                let label = if cfg!(windows) {
+                    Some(with_mnemonic(title, key))
+                } else {
+                    None
+                };
                 let action = match *role {
-                    "undo" => PredefinedMenuItem::undo(app, None)?,
-                    "redo" => PredefinedMenuItem::redo(app, None)?,
-                    "cut" => PredefinedMenuItem::cut(app, None)?,
-                    "copy" => PredefinedMenuItem::copy(app, None)?,
-                    "paste" => PredefinedMenuItem::paste(app, None)?,
-                    "selectAll" => PredefinedMenuItem::select_all(app, None)?,
+                    "undo" => PredefinedMenuItem::undo(app, label.as_deref())?,
+                    "redo" => PredefinedMenuItem::redo(app, label.as_deref())?,
+                    "cut" => PredefinedMenuItem::cut(app, label.as_deref())?,
+                    "copy" => PredefinedMenuItem::copy(app, label.as_deref())?,
+                    "paste" => PredefinedMenuItem::paste(app, label.as_deref())?,
+                    "selectAll" => PredefinedMenuItem::select_all(app, label.as_deref())?,
                     _ => unreachable!("unknown native edit role"),
                 };
                 menu.item(&action)
@@ -321,4 +391,50 @@ pub fn install(app: &App) -> Result<()> {
     app.set_menu(menu.build()?)?;
     app.manage(state);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn verify_keys(entries: &[Entry]) {
+        let mut used = Vec::new();
+        for entry in entries {
+            let title = match entry {
+                A(_, title, _) | C(_, title, _) | G(title, _) => *title,
+                R(role) => match *role {
+                    "undo" => "Undo",
+                    "redo" => "Redo",
+                    "cut" => "Cut",
+                    "copy" => "Copy",
+                    "paste" => "Paste",
+                    "selectAll" => "Select All",
+                    _ => unreachable!(),
+                },
+                D => continue,
+            };
+            let key = next_mnemonic(title, &mut used)
+                .unwrap_or_else(|| panic!("No access key for {title}"));
+            assert!(with_mnemonic(title, Some(key)).contains('&'));
+            if let G(_, children) = entry {
+                verify_keys(children);
+            }
+        }
+    }
+
+    #[test]
+    fn windows_menus_have_unique_access_keys() {
+        for menu in [FILE, EDIT, MARKDOWN, FORMAT, VIEW, SETTINGS, HELP] {
+            verify_keys(menu);
+        }
+        let mut used = Vec::new();
+        for title in ["New", "New Window", "Open…"] {
+            next_mnemonic(title, &mut used);
+        }
+        assert_eq!(next_mnemonic("Save", &mut used), Some('s'));
+        assert_eq!(
+            with_mnemonic("Export Markdown to PDF…", Some('x')),
+            "E&xport Markdown to PDF…"
+        );
+    }
 }

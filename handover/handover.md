@@ -26,8 +26,14 @@ This handover contains project information only. Update its status as the work p
 
 ## Publishing
 
-Version 0.4.3 is the latest published Windows standalone release. Its Windows CI build passed. The public macOS 0.4.1 download predates these changes. Check the branch, generated assets, documentation links, and release status when continuing work. Future Windows releases should publish only the standalone executable and its license notices.
+Version 0.4.4 updates Windows menu access keys and keyboard shortcut handling. The About dialog and site use the current application version. The public macOS 0.4.1 download predates these changes. Check the branch, generated assets, documentation links, and release status when continuing work. Future Windows releases should publish only the standalone executable and its license notices.
 
 ## User preferences
 
 Use Sol for a quick review. Keep documentation short and direct. Treat NeightPlus as a standalone application. Keep the handover directory free of personal information, local usernames, credentials and machine-specific paths.
+
+## Keyboard verification for 0.4.4
+
+- Sol reviewed shortcut coverage. Windows menu items now have unique access keys; Alt menu keys account for non-Latin layouts, and Alt alone and F10 request menu focus. Text inputs retain their own editing shortcuts.
+- JavaScript tests and the browser editor smoke test cover shortcut mappings and WebView dispatch. Verify Alt, F10, menu navigation, Ctrl+Z/Y/X/C/V/A, edit-menu actions, Tamil input, fullscreen and dialogs on Windows with the final build. The browser mock cannot verify the native WebView2/Win32 menu path.
+- The Store MSIX is unsigned and uses the Partner Center identity. Test it on Windows and run the Windows App Certification Kit before submission.

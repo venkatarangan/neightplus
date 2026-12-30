@@ -23,6 +23,37 @@ pub fn menu_sync(
         .map_err(|error| error.to_string())
 }
 
+// WebView2 receives keyboard focus, so forward menu access keys to the
+// containing Win32 window. Windows then handles navigation and selection.
+#[tauri::command]
+pub fn open_menu(window: WebviewWindow, key: String) -> Result<(), String> {
+    local(&window)?;
+    if !matches!(key.as_str(), "" | "f" | "e" | "m" | "o" | "v" | "s" | "h") {
+        return Err("Unknown menu access key".into());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            PostMessageW, SC_KEYMENU, WM_SYSCOMMAND,
+        };
+        if window.is_menu_visible().map_err(|e| e.to_string())? {
+            let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+            if unsafe {
+                PostMessageW(
+                    hwnd.0 as _,
+                    WM_SYSCOMMAND,
+                    SC_KEYMENU as usize,
+                    key.as_bytes().first().copied().unwrap_or(0) as isize,
+                )
+            } == 0
+            {
+                return Err(std::io::Error::last_os_error().to_string());
+            }
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn fullscreen(
     window: WebviewWindow,

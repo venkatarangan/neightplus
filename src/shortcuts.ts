@@ -57,6 +57,8 @@ export function shortcut(event: Key, mac: boolean): string | undefined {
     if (event.key === 'F5' && !event.shiftKey) return 'dateTime';
     return;
   }
+  // Function-key bindings are standalone; modifiers must not fall through to the command map.
+  if (/^F\d+$/.test(event.key)) return;
   const primary = mac ? event.metaKey : event.ctrlKey;
   let key = event.key;
   // Respect remapped Latin keyboards. Fall back to physical keys for Tamil.
@@ -71,5 +73,16 @@ export function shortcut(event: Key, mac: boolean): string | undefined {
   if (!primary) return;
   if (key === '=' || key === '+') return 'zoomIn';
   if (key === '-' || key === '_') return 'zoomOut';
-  return commands.get((event.shiftKey ? 'Shift+' : '') + (key.length === 1 ? key.toUpperCase() : key));
+  const normalized = key.length === 1 ? key.toUpperCase() : key;
+  const match = commands.get((event.shiftKey ? 'Shift+' : '') + normalized);
+  // Some keyboard layouts require Shift to produce digits or '/'.
+  return match ?? (event.shiftKey && /^[1-6/]$/.test(key) ? commands.get(normalized) : undefined);
+}
+
+// A non-Latin layout can produce a non-Latin key even for a physical menu key.
+export function windowsMenuKey(event: Key): string | undefined {
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  let key = event.key.toLowerCase();
+  if (!/^[\x20-\x7e]$/.test(event.key) && /^Key[A-Z]$/.test(event.code)) key = event.code.slice(-1).toLowerCase();
+  return /^[femovsh]$/.test(key) ? key : undefined;
 }

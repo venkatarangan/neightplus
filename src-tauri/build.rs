@@ -19,6 +19,7 @@ fn main() {
             "export_pdf",
             "finish_pdf_export",
             "menu_sync",
+            "open_menu",
             "fullscreen",
             "keyboard_layouts",
             "switch_layout",

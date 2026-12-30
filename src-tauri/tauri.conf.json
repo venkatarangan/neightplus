@@ -1,6 +1,6 @@
 {
   "productName": "NeightPlus",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "identifier": "io.github.venkatarangan.neightplus",
   "build": {
     "beforeDevCommand": "npm run dev",

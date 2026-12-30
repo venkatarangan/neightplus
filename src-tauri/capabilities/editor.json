@@ -25,6 +25,7 @@
     "allow-export-pdf",
     "allow-finish-pdf-export",
     "allow-menu-sync",
+    "allow-open-menu",
     "allow-fullscreen",
     "allow-keyboard-layouts",
     "allow-switch-layout",

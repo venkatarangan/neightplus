@@ -8,7 +8,7 @@ NeightPlus makes bilingual writing comfortable with a clean editor, Markdown pre
 
 ## Get NeightPlus
 
-- [Windows 11 x64 standalone, 0.4.3](https://github.com/venkatarangan/neightplus/releases/download/v0.4.3/NeightPlus_0.4.3_x64.exe) uses the installed WebView2 Runtime.
+- [Windows 11 x64 standalone, 0.4.4](https://github.com/venkatarangan/neightplus/releases/download/v0.4.4/NeightPlus_0.4.4_x64.exe) uses the installed WebView2 Runtime.
 - [macOS 15+ Apple Silicon, 0.4.1](https://github.com/venkatarangan/neightplus/releases/download/v0.4.1/NeightPlus_0.4.1_macos_arm64.zip) opens as an app after unzipping.
 
 The downloads are unsigned. Version 0.4.1 contains the earlier interface. See [releases](https://github.com/venkatarangan/neightplus/releases) for download details and license notices.
