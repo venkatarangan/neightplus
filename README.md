@@ -1,19 +1,21 @@
 # NeightPlus
 
-**Write into the night.** A lightweight desktop editor for Tamil and English, inspired by [Neight](https://github.com/venkatarangan/neight).
+**Write into the night.** A free desktop editor for Tamil and English, inspired by [Neight](https://neight.app/).
 
 NeightPlus makes bilingual writing comfortable with a clean editor, Markdown preview, searchable PDF export and tools for everyday writing. It runs on Windows and macOS using Tauri, Rust, TypeScript and the system WebView.
 
-![NeightPlus editing a Tamil and English document](docs/assets/editor-writing.png)
-
 ## Get NeightPlus
 
+A Mac App Store submission is planned.
+
+Unsigned builds are available from [GitHub Releases](https://github.com/venkatarangan/neightplus/releases), along with release notes and license notices.
+
 - [Windows 11 x64 standalone, 0.4.6](https://github.com/venkatarangan/neightplus/releases/download/v0.4.6/NeightPlus_0.4.6_x64.exe) uses the installed WebView2 Runtime.
-- [macOS 15+ Apple Silicon, 0.4.1](https://github.com/venkatarangan/neightplus/releases/download/v0.4.1/NeightPlus_0.4.1_macos_arm64.zip) opens as an app after unzipping.
+- [macOS 15+ Apple Silicon, 0.4.1](https://github.com/venkatarangan/neightplus/releases/download/v0.4.1/NeightPlus_0.4.1_macos_arm64.zip) has the earlier interface and opens as an app after unzipping.
 
-The downloads are unsigned. Version 0.4.1 contains the earlier interface. See [releases](https://github.com/venkatarangan/neightplus/releases) for download details and license notices.
+![NeightPlus editing a Tamil and English document](docs/assets/editor-writing.png)
 
-## What’s new in 0.4.6
+## What’s new in Windows version 0.4.6
 
 Windows menu access keys are visible when you press Alt. Keyboard shortcut handling is also improved for Tamil and international keyboard layouts.
 
@@ -29,21 +31,13 @@ Press **Ctrl+/** on Windows or **Cmd+/** on macOS for the shortcut guide. Input-
 
 ![NeightPlus Markdown editing and preview](docs/assets/editor-markdown.png)
 
-| Keyboard shortcuts | About NeightPlus |
-| --- | --- |
-| ![Keyboard shortcuts grouped by menu](docs/assets/editor-shortcuts.png) | ![About NeightPlus](docs/assets/editor-about.png) |
+![Keyboard shortcuts grouped by menu](docs/assets/editor-shortcuts.png)
 
-## Why I wrote it
+## Why NeightPlus exists
 
-I started Neight after running into Tamil text rendering and editing issues in the newer Windows Notepad. Other editors were either too heavy, too cluttered, or simply not suited to quick bilingual writing.
-
-The goal was simple: make a small, dependable editor that feels close to Notepad, but works better for the way I actually write.
+Neight began when Tamil text rendering and editing issues in Windows Notepad made everyday bilingual writing harder. The project set out to make a small, dependable editor with room for Tamil and English in the same draft.
 
 NeightPlus continues that idea with modern web tools. Its editor uses the platform WebView's Unicode shaping and text input alongside a Tauri desktop shell, offering another foundation for Tamil and English writing.
-
-## Thanks
-
-Pa. Raghavan, editor of [MadrasPaper.com](https://madraspaper.com), sparked the idea for Neight through his search for a distraction-free writing app on macOS. Thanks to Muthu Nedumaran of [Murasu.com](https://murasu.com) for his encouragement and support.
 
 ## Build on Windows
 

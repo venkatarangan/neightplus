@@ -3,27 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>NeightPlus · Tamil and English text editor</title>
-  <meta name="description" content="A lightweight desktop editor for Tamil and English writing on Windows and macOS.">
+  <title>NeightPlus | Free Tamil and English text editor</title>
+  <meta name="description" content="Write in Tamil and English with NeightPlus, a free desktop text editor for Windows and macOS with Markdown preview, searchable PDF export, and local autosave.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="theme-color" content="#102655">
   <link rel="canonical" href="https://plus.neight.app/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="NeightPlus">
-  <meta property="og:title" content="NeightPlus · Tamil and English text editor">
-  <meta property="og:description" content="A lightweight desktop editor for Tamil and English writing, Markdown and PDF export on Windows and macOS.">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="NeightPlus | Free Tamil and English text editor">
+  <meta property="og:description" content="Write in Tamil and English on Windows and macOS. Preview Markdown, export searchable PDFs, and give your draft more room with fullscreen writing.">
   <meta property="og:url" content="https://plus.neight.app/">
   <meta property="og:image" content="https://plus.neight.app/assets/social-preview.jpg">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="NeightPlus, a writing app for Tamil and English">
+  <meta property="og:image:alt" content="NeightPlus: Write into the night. A crescent moon hangs over paper and a fountain pen.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="NeightPlus · Tamil and English text editor">
-  <meta name="twitter:description" content="Write in Tamil and English with Markdown preview and PDF export on Windows and macOS.">
+  <meta name="twitter:title" content="NeightPlus | Free Tamil and English text editor">
+  <meta name="twitter:description" content="Write in Tamil and English on Windows and macOS with Markdown preview, searchable PDF export, and local autosave.">
   <meta name="twitter:image" content="https://plus.neight.app/assets/social-preview.jpg">
-  <meta name="twitter:image:alt" content="NeightPlus, a writing app for Tamil and English">
+  <meta name="twitter:image:alt" content="NeightPlus: Write into the night. A crescent moon hangs over paper and a fountain pen.">
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"NeightPlus","url":"https://plus.neight.app/","description":"A lightweight desktop editor for Tamil and English, with Markdown preview and searchable PDF export.","applicationCategory":"TextEditor","operatingSystem":"Windows 11, macOS 15 or later","softwareVersion":"0.4.6","image":"https://plus.neight.app/assets/social-preview.jpg","downloadUrl":"https://github.com/venkatarangan/neightplus/releases","license":"https://github.com/venkatarangan/neightplus/blob/main/LICENSE"}
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "NeightPlus",
+    "url": "https://plus.neight.app/",
+    "description": "A free desktop text editor for Tamil and English with Markdown preview, searchable PDF export, and local autosave.",
+    "applicationCategory": "UtilitiesApplication",
+    "applicationSubCategory": "Text editor",
+    "operatingSystem": ["Windows 11", "macOS 15 or later"],
+    "image": "https://plus.neight.app/assets/social-preview.jpg",
+    "screenshot": "https://plus.neight.app/assets/editor-writing.png",
+    "downloadUrl": "https://github.com/venkatarangan/neightplus/releases",
+    "offers": {"@type": "Offer", "price": 0, "url": "https://plus.neight.app/#download"},
+    "license": "https://github.com/venkatarangan/neightplus/blob/main/LICENSE"
+  }
   </script>
   <link rel="icon" href="assets/neightplus.png">
   <link rel="stylesheet" href="site.css">
@@ -35,7 +51,7 @@
       <a href="#download">Download</a>
       <a href="#features">Features</a>
       <a href="#story">Our story</a>
-      <a href="#thanks">Thanks</a>
+      <a href="#faq">FAQ</a>
       <a href="https://github.com/venkatarangan/neightplus">GitHub</a>
     </nav>
   </header>
@@ -44,28 +60,40 @@
       <div class="wrap hero-inner">
         <div>
           <h1>Write into<br>the night.</h1>
-          <p class="subtitle">Notepad, reimagined.</p>
-          <p>A lightweight desktop editor for writing in Tamil and English on Windows and macOS.</p>
-          <div class="actions" id="download">
-            <a class="button" href="https://github.com/venkatarangan/neightplus/releases/download/v0.4.6/NeightPlus_0.4.6_x64.exe">Windows standalone EXE</a>
-            <a class="button" href="https://github.com/venkatarangan/neightplus/releases/download/v0.4.1/NeightPlus_0.4.1_macos_arm64.zip">macOS Apple Silicon 0.4.1</a>
+          <p class="subtitle">A Tamil and English text editor</p>
+          <p>NeightPlus is free and open source. Write in plain text or Markdown on Windows and macOS.</p>
+          <div class="actions">
+            <a class="button" href="#download">Download NeightPlus</a>
           </div>
-          <p class="install-note">Windows version 0.4.6 uses the installed WebView2 Runtime. The macOS 0.4.1 download has the earlier interface. Both downloads are unsigned.</p>
-          <a href="https://github.com/venkatarangan/neightplus#build-on-windows">Build from source</a>
         </div>
         <figure>
           <a href="assets/editor-writing.png"><img src="assets/editor-writing.png" alt="NeightPlus editing a Tamil and English document."></a>
         </figure>
       </div>
     </section>
+    <section class="wrap download" id="download" aria-labelledby="download-title">
+      <h2 id="download-title">Get NeightPlus</h2>
+      <div class="download-grid">
+        <div>
+          <h3>Windows</h3>
+          <p>The standalone build on GitHub is unsigned and uses the installed WebView2 Runtime on Windows 11 x64.</p>
+          <a href="https://github.com/venkatarangan/neightplus/releases">Windows builds on GitHub</a>
+        </div>
+        <div>
+          <h3>macOS</h3>
+          <p>A Mac App Store submission is planned. The unsigned 0.4.1 release on GitHub has the earlier interface and runs on Apple Silicon with macOS 15 or later.</p>
+          <a href="https://github.com/venkatarangan/neightplus/releases/tag/v0.4.1">macOS release on GitHub</a>
+        </div>
+      </div>
+    </section>
     <section class="wrap whats-new" aria-labelledby="whats-new-title">
-      <h2 id="whats-new-title">What’s new in 0.4.6</h2>
+      <h2 id="whats-new-title">What’s new in Windows version 0.4.6</h2>
       <p>Windows menu access keys are visible when you press Alt. Keyboard shortcuts also work better with Tamil and international keyboard layouts.</p>
     </section>
     <section class="wrap overview" id="features">
       <div>
         <h2>Made for bilingual writing</h2>
-        <p>NeightPlus is a lightweight editor for Tamil and English, inspired by <a href="https://github.com/venkatarangan/neight">Neight</a>. Its desktop app combines Tauri and Rust with the platform WebView for text input and Unicode shaping.</p>
+        <p>NeightPlus is a lightweight editor for Tamil and English, inspired by <a href="https://neight.app/">Neight</a>. Its desktop app combines Tauri and Rust with the platform WebView for text input and Unicode shaping.</p>
         <p>Write in plain text or Markdown, find and replace, and keep your work protected with autosave and recovery.</p>
         <a href="https://github.com/venkatarangan/neightplus">Explore NeightPlus</a>
       </div>
@@ -85,7 +113,7 @@
           <p>Write in plain text or Markdown, review beside your draft and export a searchable PDF.</p>
         </div>
         <div class="screenshots">
-          <figure class="screenshot-wide">
+          <figure>
             <a href="assets/editor-markdown.png"><img src="assets/editor-markdown.png" alt="NeightPlus showing a Tamil and English Markdown draft beside its preview" loading="lazy"></a>
             <figcaption><strong>Markdown, side by side.</strong> Format a draft and see the result as you write.</figcaption>
           </figure>
@@ -93,18 +121,13 @@
             <a href="assets/editor-shortcuts.png"><img src="assets/editor-shortcuts.png" alt="NeightPlus keyboard shortcuts grouped by menu" loading="lazy"></a>
             <figcaption><strong>Shortcuts at hand.</strong> Find commands in a platform-aware guide.</figcaption>
           </figure>
-          <figure>
-            <a href="assets/editor-about.png"><img src="assets/editor-about.png" alt="About NeightPlus dialog" loading="lazy"></a>
-            <figcaption><strong>A small app for writing.</strong> Built for Tamil and English.</figcaption>
-          </figure>
         </div>
       </div>
     </section>
     <section class="wrap story" id="story">
       <div>
-        <h2>Why I wrote it</h2>
-        <p>I started Neight after running into Tamil text rendering and editing issues in the newer Windows Notepad. Other editors were either too heavy, too cluttered, or simply not suited to quick bilingual writing.</p>
-        <p>The goal was simple: make a small, dependable editor that feels close to Notepad, but works better for the way I actually write.</p>
+        <h2>Why NeightPlus exists</h2>
+        <p>Neight began with a practical problem: Tamil text was difficult to edit and render correctly in Windows Notepad. The project set out to make a small, dependable editor for everyday bilingual writing.</p>
         <p>NeightPlus continues that idea with modern web tools. It uses the platform WebView for Unicode shaping and text input, with Tauri and Rust for desktop integration.</p>
       </div>
       <div class="story-aside">
@@ -113,13 +136,19 @@
         <a href="https://github.com/venkatarangan/neightplus#write">Explore the writing tools</a>
       </div>
     </section>
-    <section class="thanks" id="thanks">
+    <section class="faq" id="faq" aria-labelledby="faq-title">
       <div class="wrap">
-        <h2>With thanks</h2>
-        <div class="thanks-grid">
-          <div><h3>Pa. Raghavan</h3><p>The editor of <a href="https://madraspaper.com">MadrasPaper.com</a> sparked Neight through his long search for a distraction-free writing app on macOS.</p></div>
-          <div><h3>Muthu Nedumaran</h3><p>Warm thanks to Muthu of <a href="https://murasu.com">Murasu.com</a> for his encouragement and support, and for the long history of Tamil computing work by the Murasu community.</p></div>
-        </div>
+        <h2 id="faq-title">Frequently asked questions</h2>
+        <dl>
+          <dt>Is NeightPlus free?</dt>
+          <dd>Yes. NeightPlus is free and its source code is available under the MIT License.</dd>
+          <dt>Does NeightPlus work offline?</dt>
+          <dd>Editing, Markdown preview, and PDF export work offline. The app has no account, telemetry, or AI service. Optional actions such as web search, opening links, and loading remote images can contact external services. <a href="https://github.com/venkatarangan/neightplus/blob/main/PRIVACY.md">Read the privacy policy</a>.</dd>
+          <dt>How do I type in Tamil and English?</dt>
+          <dd>Add Tamil and English input sources in your operating system. Configure those sources under Settings → Language Switch in NeightPlus, then tap Control twice to switch between them.</dd>
+          <dt>What file formats does it support?</dt>
+          <dd>Open and save plain text (.txt) and Markdown (.md or .markdown). Export your writing as a searchable PDF.</dd>
+        </dl>
       </div>
     </section>
   </main>
@@ -128,6 +157,8 @@
     <nav aria-label="Documentation">
       <a href="https://github.com/venkatarangan/neightplus/blob/main/FEATURE_PARITY.md">Features</a>
       <a href="https://github.com/venkatarangan/neightplus/blob/main/PRIVACY.md">Privacy</a>
+      <a href="https://github.com/venkatarangan/neightplus/blob/main/LICENSE">License</a>
+      <a href="https://github.com/venkatarangan/neightplus/issues">Support</a>
     </nav>
   </footer>
 </body>
