@@ -4,7 +4,9 @@ NeightPlus uses the app ID `io.github.venkatarangan.neightplus` and registers `.
 
 ## Windows
 
-The public Windows download is a standalone executable that uses the installed WebView2 Runtime. For store distribution, use the [MSIX build instructions](packaging/msix/README.md) and [listing draft](store/microsoft-store-listing.md). Test Tamil input, save and recovery on Windows 11. See the [Tauri Microsoft Store guide](https://v2.tauri.app/distribute/microsoft-store/).
+The [Microsoft Store](https://apps.microsoft.com/detail/9NF0KFG260S9) is the recommended public download. The unsigned standalone executable is available on [GitHub Releases](https://github.com/venkatarangan/neightplus/releases) and uses the installed WebView2 Runtime.
+
+For Store updates, use the [MSIX build instructions](packaging/msix/README.md) and [listing draft](store/microsoft-store-listing.md). Test Tamil input, save and recovery on Windows 11. See the [Tauri Microsoft Store guide](https://v2.tauri.app/distribute/microsoft-store/).
 
 ## macOS
 

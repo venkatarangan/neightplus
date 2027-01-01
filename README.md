@@ -2,9 +2,11 @@
 
 **Write into the night.** A free desktop editor for Tamil and English, inspired by [Neight](https://neight.app/).
 
-NeightPlus makes bilingual writing comfortable with a clean editor, Markdown preview, searchable PDF export and tools for everyday writing. It runs on Windows and macOS using Tauri, Rust, TypeScript and the system WebView.
+NeightPlus pairs a modern interface with a distraction-free fullscreen view that leaves just your writing on screen. It also offers Markdown preview and searchable PDF export on Windows and macOS, using Tauri, Rust, TypeScript and the system WebView.
 
 ## Get NeightPlus
+
+**Windows: [Get NeightPlus from the Microsoft Store](https://apps.microsoft.com/detail/9NF0KFG260S9).** This is the recommended download.
 
 A Mac App Store submission is planned.
 

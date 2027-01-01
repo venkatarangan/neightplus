@@ -22,6 +22,7 @@ a:focus-visible { outline: 3px solid #3c82d8; outline-offset: 4px; }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: clamp(3.1rem, 5vw, 5rem); line-height: .98; letter-spacing: -.06em; }
 .subtitle { color: var(--blue); font-weight: 650; font-size: clamp(1.2rem, 2.5vw, 1.7rem); margin-block: 18px 9px; }
+.hero-detail { margin-top: 10px; }
 .actions { display: flex; align-items: center; gap: 17px; flex-wrap: wrap; margin-top: 26px; }
 .button { padding: .65em 1em; background: #124da1; color: white; text-decoration: none; border-radius: 6px; font-weight: 650; }
 .button:hover { background: #0e3c7d; }
