@@ -31,6 +31,10 @@ Windows menu access keys are visible when you press Alt. Keyboard shortcut handl
 
 Press **Ctrl+/** on Windows or **Cmd+/** on macOS for the shortcut guide. Input-source shortcuts use Control on both platforms.
 
+![A Tamil and English draft in NeightPlus fullscreen, with the editor controls hidden](docs/assets/editor-fullscreen.png)
+
+*Distraction-free fullscreen leaves just your writing on screen. Press **F11** on Windows or **Ctrl + Cmd + F** (⌃⌘F) on macOS.*
+
 ![NeightPlus Markdown editing and preview](docs/assets/editor-markdown.png)
 
 ![Keyboard shortcuts grouped by menu](docs/assets/editor-shortcuts.png)

@@ -48,6 +48,8 @@ figcaption { font-size: .83rem; color: #425776; margin-top: 10px; }
 .section-heading p { margin-top: 12px; }
 .screenshots { display: grid; grid-template-columns: 1.4fr 1fr; gap: 28px; }
 .screenshots figcaption { font-size: .92rem; }
+.fullscreen-shot { grid-column: 1 / -1; }
+.fullscreen-shot img { border: 0; box-shadow: none; }
 .story { display: grid; grid-template-columns: 1.2fr .8fr; gap: 60px; padding-block: 64px; }
 .story p { margin-block: 14px; }
 .story-aside { align-self: start; padding: 24px; border: 1px solid var(--line); border-radius: 14px; background: white; }
